@@ -11,6 +11,8 @@ import {
 import Avatar from './Avatar';
 import { api, API_BASE, Conversation, Message, User } from '../lib/api';
 
+const REACTIONS = ['👍','❤️','😂','🔥','😮','😢'];
+type ReactionEvent = { messageId: string; conversationId: string; userId: string; emoji: string | null };
 type SendAck = { ok: boolean; message?: Message; error?: string };
 const dateTime = (value: string) => new Intl.DateTimeFormat('uz-UZ', { hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 const shortDate = (value: string) => {
@@ -44,6 +46,14 @@ export default function Messenger() {
   const [search, setSearch] = useState('');
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [searching, setSearching] = useState(false);
+  const [messageSearchOpen, setMessageSearchOpen] = useState(false);
+  const [messageQuery, setMessageQuery] = useState('');
+  const [messageResults, setMessageResults] = useState<Message[]>([]);
+  const [messageSearchBusy, setMessageSearchBusy] = useState(false);
+  const [messageSearchError, setMessageSearchError] = useState('');
+  const [searchRevision, setSearchRevision] = useState(0);
+  const [reactionPicker, setReactionPicker] = useState<string | null>(null);
+  const [reactionBusy, setReactionBusy] = useState(false);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
@@ -130,6 +140,7 @@ export default function Messenger() {
     socket.on('connect', () => {
       if (disposed) return;
       setConnected(true);
+      setSearchRevision(n => n + 1);
       refreshConversations();
       if (activeRef.current) loadMessages(activeRef.current, me.id);
     });
@@ -140,6 +151,7 @@ export default function Messenger() {
     socket.on('message:new', (message: Message) => {
       if (disposed) return;
       if (activeRef.current === message.conversationId) {
+        setSearchRevision(n => n + 1);
         setMessages(previous => {
           const index = previous.findIndex(m => m.id === message.id || (m.clientId === message.clientId && m.senderId === message.senderId));
           if (index >= 0) return previous.map((m, at) => at === index ? message : m);
@@ -155,9 +167,18 @@ export default function Messenger() {
     });
     socket.on('message:updated', (updated: Message) => {
       if (activeRef.current !== updated.conversationId) return;
+      setSearchRevision(n => n + 1);
+      setMessageResults(current => current.filter(m => m.id !== updated.id));
       setMessages(previous => previous.map(m => m.id === updated.id ? updated : m.replyTo?.id === updated.id
         ? {...m, replyTo: {id: updated.id, senderId: updated.senderId, content: updated.content, deletedAt: updated.deletedAt}} : m));
       setReplyTo(current => current?.id === updated.id ? updated.deletedAt ? null : updated : current);
+    });
+    socket.on('message:reaction', (event: ReactionEvent) => {
+      if (activeRef.current !== event.conversationId) return;
+      setMessages(current => current.map(m => m.id === event.messageId && !m.deletedAt ? {
+        ...m, reactions: [...m.reactions.filter(r => r.userId !== event.userId),
+          ...(event.emoji ? [{userId: event.userId, emoji: event.emoji}] : [])],
+      } : m));
     });
     socket.on('message:receipt', (receipt: { messageId: string; userId: string; kind: 'read' | 'delivered' }) => {
       setMessages(previous => previous.map(m => m.id === receipt.messageId ? {
@@ -199,6 +220,21 @@ export default function Messenger() {
   }, [search]);
 
   useEffect(() => {
+    if (!messageSearchOpen || !activeId || messageQuery.trim().length < 2) {
+      setMessageResults([]); setMessageSearchBusy(false); setMessageSearchError(''); return;
+    }
+    const ctrl = new AbortController();
+    setMessageSearchBusy(true); setMessageSearchError('');
+    const timeout = setTimeout(() => {
+      api<Message[]>(`/api/conversations/${activeId}/messages/search?q=${encodeURIComponent(messageQuery.trim())}`, { signal: ctrl.signal })
+        .then(results => { if (!ctrl.signal.aborted) setMessageResults(results); })
+        .catch(error => { if (!ctrl.signal.aborted) { setMessageResults([]); setMessageSearchError(getError(error)); } })
+        .finally(() => { if (!ctrl.signal.aborted) setMessageSearchBusy(false); });
+    }, 250);
+    return () => { clearTimeout(timeout); ctrl.abort(); };
+  }, [activeId, messageSearchOpen, messageQuery, searchRevision]);
+
+  useEffect(() => {
     if (restoringScroll.current && messagesArea.current) {
       const {height, top} = restoringScroll.current;
       messagesArea.current.scrollTop = top + messagesArea.current.scrollHeight - height;
@@ -218,6 +254,7 @@ export default function Messenger() {
     if (typingTimer.current) clearTimeout(typingTimer.current);
     setActiveId(id); activeRef.current = id;
     setNextCursor(null);
+    setMessageSearchOpen(false); setMessageQuery(''); setMessageResults([]); setReactionPicker(null);
     setSearch(''); setText(''); setMessages([]); setReplyTo(null); setEditing(null); setActionBusy(false);
     if (me) loadMessages(id, me.id);
   }, [loadMessages, me]);
@@ -244,6 +281,20 @@ export default function Messenger() {
     finally { setActionBusy(false); }
   };
 
+  const reactTo = async (message: Message, emoji: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || reactionBusy || !me) return;
+    setReactionBusy(true);
+    try {
+      const result: SendAck = await socket.timeout(10000).emitWithAck('message:reaction', {
+        messageId: message.id, emoji: message.reactions.some(r => r.userId === me.id && r.emoji === emoji) ? null : emoji,
+      });
+      if (!result.ok) throw new Error(result.error ?? 'Reaksiya saqlanmadi');
+      setReactionPicker(null);
+    } catch (error) { setNotice(getError(error)); }
+    finally { setReactionBusy(false); }
+  };
+
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     if (!activeId || !me || !text.trim() || actionBusy) return;
@@ -254,7 +305,7 @@ export default function Messenger() {
     const clientId = crypto.randomUUID();
     const optimistic: Message = {
       id: clientId, clientId, conversationId: activeId, senderId: me.id,
-      content, replyToId: replyTo?.id ?? null, replyTo: replyTo ? {id: replyTo.id, senderId: replyTo.senderId, content: replyTo.content, deletedAt: replyTo.deletedAt} : null, createdAt: new Date().toISOString(), receipts: [], editedAt: null, deletedAt: null, localState: 'sending',
+      content, replyToId: replyTo?.id ?? null, replyTo: replyTo ? {id: replyTo.id, senderId: replyTo.senderId, content: replyTo.content, deletedAt: replyTo.deletedAt} : null, createdAt: new Date().toISOString(), receipts: [], reactions: [], editedAt: null, deletedAt: null, localState: 'sending',
     };
     setText(''); setReplyTo(null); setMessages(previous => [...previous, optimistic]);
     socket.emit('typing:update', { conversationId: activeId, typing: false });
@@ -366,8 +417,17 @@ export default function Messenger() {
           <button className="icon-btn mobile-back" aria-label="Chatlar ro‘yxatiga qaytish" onClick={() => { setActiveId(null); activeRef.current = null; }}><ArrowLeft /></button>
           <Avatar user={peer} size="small" online={peer ? !!online[peer.id] : false} />
           <div className="chat-contact"><strong>{nameOf(peer)}</strong><span className={typing[activeId] ? 'typing-label' : ''}>{typing[activeId] ? 'yozmoqda...' : peer && online[peer.id] ? 'online' : connected ? `@${peer?.username ?? ''}` : 'Qayta ulanmoqda...'}</span></div>
-          <div className="chat-actions"><span className={`connection-indicator ${connected ? 'connected' : ''}`} title={connected ? 'Ulangan' : 'Aloqa uzilgan'} /> <button className="icon-btn" title="Suhbat ma’lumotlari" onClick={() => setNotice(`@${peer?.username ?? ''}`)}><MoreVertical size={21} /></button></div>
+          <div className="chat-actions"><span className={`connection-indicator ${connected ? 'connected' : ''}`} title={connected ? 'Ulangan' : 'Aloqa uzilgan'} /> <button className="icon-btn" aria-label="Xabarlarni qidirish" title="Xabarlarni qidirish" aria-expanded={messageSearchOpen} onClick={() => {setMessageSearchOpen(v => !v); setMessageQuery(''); setMessageResults([]);}}><Search size={21}/></button> <button className="icon-btn" title="Suhbat ma’lumotlari" onClick={() => setNotice(`@${peer?.username ?? ''}`)}><MoreVertical size={21} /></button></div>
         </header>
+        {messageSearchOpen && <section className="message-search-panel" aria-label="Suhbatdagi qidiruv">
+          <div className="message-search-field"><Search size={18}/><input autoFocus aria-label="Xabar ichidan qidirish" maxLength={100} value={messageQuery} onChange={e => {setMessageResults([]); setMessageSearchBusy(true); setMessageQuery(e.target.value);}} placeholder="Xabar matnini qidiring"/><button className="icon-btn" aria-label="Xabar qidiruvini yopish" onClick={() => {setMessageSearchOpen(false);setMessageQuery('');setMessageResults([]);}}><X size={18}/></button></div>
+          <div className="message-search-results">
+            {messageSearchBusy ? <p>Qidirilmoqda...</p> : messageSearchError ? <p role="alert">{messageSearchError}</p> : messageQuery.trim().length < 2 ? <p>Kamida 2 ta belgi kiriting.</p> : !messageResults.length ? <p>Xabar topilmadi.</p> : <>
+              <p>{messageResults.length}{messageResults.length === 50 ? '+' : ''} ta natija</p>
+              {messageResults.map(m => <article className="message-search-result" key={m.id}><strong>{m.sender?.firstName ?? ''}</strong><time>{shortDate(m.createdAt)}</time><span>{m.content}</span></article>)}
+            </>}
+          </div>
+        </section>}
         <div className="messages-area" ref={messagesArea}>
           <div className="messages-content">
             {nextCursor && <button className="load-older" onClick={loadOlder} disabled={loadingOlder}><ChevronDown size={15} className="rotate-icon" /> Oldingi xabarlarni yuklash</button>}
@@ -383,7 +443,10 @@ export default function Messenger() {
                   {message.replyTo && !message.deletedAt && <div className="reply-quote">{message.replyTo.deletedAt ? 'Xabar o‘chirildi' : message.replyTo.content}</div>}
                   <span className={message.deletedAt ? "message-text deleted-message" : "message-text"}>{message.deletedAt ? 'Xabar o‘chirildi' : message.content}</span>
                   <div className="bubble-footer">{message.editedAt && !message.deletedAt && <span className="edited-label">tahrirlangan</span>}<time>{dateTime(message.createdAt)}</time>{mine && !message.deletedAt && <MessageStatus message={message} />}</div>
+                  {!message.deletedAt && !!message.reactions.length && <div className="reaction-chips">{REACTIONS.filter(e => message.reactions.some(r => r.emoji === e)).map(emoji => <button key={emoji} type="button" aria-label={`Reaksiya ${emoji}`} aria-pressed={message.reactions.some(r => r.emoji === emoji && r.userId === me.id)} disabled={!connected || reactionBusy} onClick={() => reactTo(message, emoji)}>{emoji} {message.reactions.filter(r => r.emoji === emoji).length}</button>)}</div>}
+                  {!message.deletedAt && !message.localState && reactionPicker === message.id && <div className="reaction-picker" aria-label="Emoji tanlash">{REACTIONS.map(emoji => <button key={emoji} type="button" aria-label={`Tanlash ${emoji}`} disabled={!connected || reactionBusy} onClick={() => reactTo(message, emoji)}>{emoji}</button>)}</div>}
                   {!message.deletedAt && !message.localState && <div className="message-tools">
+                    <button type="button" title="Reaksiya qo‘shish" aria-label="Reaksiya qo‘shish" aria-expanded={reactionPicker === message.id} onClick={() => setReactionPicker(current => current === message.id ? null : message.id)}><Smile size={15}/></button>
                     <button type="button" title="Javob berish" aria-label="Javob berish" onClick={() => {setEditing(null); setReplyTo(message);}}><Reply size={15}/></button>
                     {mine && <><button type="button" title="Tahrirlash" aria-label="Tahrirlash" onClick={() => {setReplyTo(null);setEditing(message);setText(message.content);}}><Pencil size={14}/></button><button type="button" title="O‘chirish" aria-label="O‘chirish" onClick={() => changeMessage(message,'delete')} disabled={actionBusy}><Trash2 size={14}/></button></>}
                   </div>}

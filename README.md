@@ -2,7 +2,7 @@
 
 An original Telegram-inspired web messaging platform built with **Next.js, NestJS, Socket.IO, PostgreSQL and Prisma**. This repository contains **source code for an MVP**, not a production-certified service.
 
-## Included today (v0.2)
+## Included today (v0.3)
 
 - Email + password account registration, login, logout and persistent opaque-cookie sessions
 - Argon2id password hashing; private server-side session token hashes
@@ -15,6 +15,8 @@ An original Telegram-inspired web messaging platform built with **Next.js, NestJ
 - Typing indicators; online/offline presence; sent/delivered/read receipts
 - Unread message badges, timestamps, responsive desktop/mobile UI, light/dark themes
 - Reply to messages, edit own messages, delete own messages for both participants
+- Persistent emoji reactions (six options, one per participant per message), live reaction updates
+- Case-insensitive literal message search within the selected private conversation (up to 50 recent matches)
 - Socket authentication before connection, logout disconnection, receipt consistency
 - PostgreSQL migrations, dependency lockfile, local Docker Compose, API/WebSocket and browser tests, CI workflow
 
@@ -34,7 +36,7 @@ docker compose up --build
 
 Open **http://localhost:3000**. The API health endpoint is **http://localhost:4000/api/health**.
 
-The first run executes `prisma migrate deploy` automatically. Both migrations are additive and the initial migration remains unchanged. PostgreSQL data lives in the `pgdata` Docker named volume. **Do not run `docker compose down -v` unless you intend to delete all local database data.**
+The first run executes `prisma migrate deploy` automatically. All incremental migrations are additive and the initial migration remains unchanged. PostgreSQL data lives in the `pgdata` Docker named volume. **Do not run `docker compose down -v` unless you intend to delete all local database data.**
 
 For testing, register **two different users** in two independent/incognito browser sessions; find each other by username and exchange messages.
 
@@ -69,7 +71,7 @@ Private chats are **server-managed**, not end-to-end encrypted. Admins with data
 ## Next features
 
 1. Fix any issues identified by real Docker integration tests.
-2. Implement emoji reactions, message search, forwarding and saved messages.
+2. Implement forwarding, saved messages, pinned messages and expanded search.
 3. Add S3-compatible private media storage and safe uploads.
 4. Add group chats, channels, browser notifications and mobile push later.
 

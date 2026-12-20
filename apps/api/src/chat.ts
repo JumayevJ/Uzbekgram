@@ -9,6 +9,7 @@ const PUBLIC_PROFILE = { id: true, username: true, firstName: true, lastName: tr
 const MESSAGE_INCLUDES = {
   sender: { select: { id: true, username: true, firstName: true, avatarUrl: true } },
   replyTo: { select: { id: true, senderId: true, content: true, deletedAt: true } },
+  reactions: { select: { userId: true, emoji: true } },
   receipts: { select: { userId: true, deliveredAt: true, readAt: true } },
 } as const;
 const asId = (value: unknown) => {
@@ -122,6 +123,40 @@ export class ChatService {
     return { messages: rows.reverse(), nextCursor: rows.length === limit ? rows[0].id : null };
   }
 
+  async searchMessages(me: string, conversationId: string, raw: unknown) {
+    await this.requireMember(me, conversationId);
+    if (typeof raw !== 'string' || raw.trim().length < 2 || raw.length > 100) throw new BadRequestException('Search must contain 2–100 characters');
+    // Escape LIKE wildcards so user input is treated as literal text.
+    const q = raw.trim().replace(/[\\%_]/g, '\\$&');
+    return this.prisma.message.findMany({
+      where: { conversationId, deletedAt: null, content: { contains: q, mode: 'insensitive' } },
+      include: MESSAGE_INCLUDES,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50,
+    });
+  }
+
+  async react(me: string, input: any) {
+    const id = asId(input?.messageId);
+    const emoji = input?.emoji;
+    if (emoji !== null && (typeof emoji !== 'string' || !['👍','❤️','😂','🔥','😮','😢'].includes(emoji))) throw new BadRequestException('Invalid reaction');
+    const original = await this.prisma.message.findUnique({ where: { id }, select: { conversationId: true } });
+    if (!original) throw new ForbiddenException('Message not accessible');
+    await this.requireMember(me, original.conversationId);
+    const event = await this.prisma.$transaction(async tx => {
+      // Serialize with message deletion; a tombstone cannot acquire reactions.
+      const rows = await tx.$queryRaw<{deletedAt: Date | null}[]>`SELECT "deletedAt" FROM "Message" WHERE "id" = ${id}::uuid FOR UPDATE`;
+      if (!rows.length || rows[0].deletedAt) throw new BadRequestException('Message deleted');
+      if (emoji === null) await tx.messageReaction.deleteMany({ where: { messageId: id, userId: me } });
+      else await tx.messageReaction.upsert({
+        where: { messageId_userId: { messageId: id, userId: me } },
+        create: { messageId: id, userId: me, emoji }, update: { emoji },
+      });
+      return { messageId: id, conversationId: original.conversationId, userId: me, emoji };
+    });
+    const members = await this.prisma.conversationMember.findMany({ where: { conversationId: original.conversationId }, select: { userId: true } });
+    return { event, members: members.map(m => m.userId) };
+  }
+
   async send(me: string, input: any) {
     const conversationId = asId(input?.conversationId);
     const clientId = asId(input?.clientId);
@@ -173,6 +208,7 @@ export class ChatService {
         data: action === 'delete' ? { content: '', deletedAt: new Date() } : { content: content.trim(), editedAt: new Date() },
       });
       if (!result.count) throw new BadRequestException('Message already deleted');
+      if (action === 'delete') await tx.messageReaction.deleteMany({ where: { messageId: id } });
       return tx.message.findUniqueOrThrow({ where: { id }, include: MESSAGE_INCLUDES });
     });
     const members = await this.prisma.conversationMember.findMany({ where: { conversationId: message.conversationId }, select: { userId: true } });
@@ -222,6 +258,11 @@ export class ChatController {
 
   @Get('conversations')
   list(@Req() req: AuthorizedRequest) { return this.chats.listConversations(req.authUser.id); }
+
+  @Get('conversations/:id/messages/search')
+  searchMessages(@Req() req: AuthorizedRequest, @Param('id') id: string, @Query('q') q?: string) {
+    return this.chats.searchMessages(req.authUser.id, id, q);
+  }
 
   @Get('conversations/:id/messages')
   messages(@Req() req: AuthorizedRequest, @Param('id') id: string, @Query('before') before?: string) {

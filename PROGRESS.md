@@ -1,4 +1,4 @@
-# Uzbekgram — milestone 2 (2026-12-20)
+# Uzbekgram — milestone 3 (2026-12-20)
 
 ## Implemented and verified on temporary PostgreSQL 16.16
 - Original authentication, user discovery, private conversations, message send and persistence.
@@ -11,15 +11,23 @@
 - Live integration scenario passed: 3 accounts, unauthorized API/socket denial, message delivery, persistence, duplicate prevention, reply, owner-only edit/delete, offline recovery and logout revocation.
 - Three structure checks passed. Browser scenario passed on Chromium: two independent registered sessions, desktop 1280×820 and mobile 390×844, messaging, reply/edit/delete, no horizontal overflow, history after reload.
 
+## Milestone 3
+- Additive MessageReaction migration with composite primary key, foreign keys and emoji allowlist.
+- Persistent reactions, replacement/removal, member-only live events, tombstone cleanup and row locking against concurrent deletion.
+- Chat-scoped case-insensitive literal substring search; 2–100 characters, up to 50 results, deleted messages omitted.
+- Responsive search panel and accessible reaction controls.
+- Production API/web builds, three structure checks, temporary real PostgreSQL migration run, live integration and Chromium desktop/mobile test passed.
+- Integration checks cover authorization, invalid emoji, reaction persistence/replacement/removal, wildcard escaping, search after deletion and reaction denial on tombstones.
+
 ## Repository status
-- GitHub target: JumayevJ/Uzbekgram. Initial write access was blocked by HTTP 403; after the connector was installed on the correct account, the initial README commit succeeded.
+- GitHub target: JumayevJ/Uzbekgram. Verified v0.2 main commit: 8d642ae131e0845f69b9a0b8cc5bf9a3ed6e2081. Milestone 3 is prepared for non-force update.
 
 ## Limitations
 - Docker engine unavailable in this workspace; used local temporary PostgreSQL instead, so Docker Compose itself remains untested.
 - No public deployment, no E2EE, no distributed socket adapter or production-scale abuse controls.
-- Native app, media, groups, channels, reactions and full-text search not yet implemented.
+- Native app, media, groups, channels, forwarding, saved messages and indexed full-text search not yet implemented. Search results are capped at 50; no jump-to-message or search pagination. Reactions support six emojis and one per user per message.
 
 ## Next tasks
 1. Verify Docker Compose and CI on GitHub, including database restart persistence.
-2. Add emoji reactions and conversation search with permission tests.
+2. Add forwarding, saved messages and pinned messages with permission tests.
 3. Add private media storage, then groups and channels.

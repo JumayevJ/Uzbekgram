@@ -144,3 +144,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .composer-context > div { display:flex; flex-direction:column; gap:4px; min-width:0; border-left:3px solid var(--accent); padding-left:9px; }
 .composer-context strong { color:var(--accent); font-size:12px; }.composer-context span { color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .edited-label { font-size:9px; }.deleted-message { font-style:italic;color:var(--muted); }
+
+/* Reactions and persistent conversation search */
+.reaction-chips,.reaction-picker { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+.reaction-chips button,.reaction-picker button { color:var(--text); background:var(--field); border:1px solid var(--divider); border-radius:13px; padding:4px 8px; font-size:12px; min-height:30px; }
+.reaction-chips button[aria-pressed="true"] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 20%,var(--field)); }
+.reaction-picker button { font-size:18px; padding:3px 6px; }
+.message-search-panel { flex-shrink:0; background:var(--header); border-bottom:1px solid var(--divider); padding:8px 16px; }
+.message-search-field { display:flex; gap:9px; align-items:center; color:var(--muted); }
+.message-search-field input { min-width:0; flex:1; padding:10px; border:1px solid var(--divider); border-radius:10px; background:var(--field); color:var(--text); }
+.message-search-results { max-height: min(32vh,230px); overflow:auto; padding:4px 0; }
+.message-search-results p { color:var(--muted); font-size:12px; margin:6px 0; }
+.message-search-result { padding:8px 4px; border-top:1px solid var(--divider); display:grid; grid-template-columns:1fr auto; gap:4px; font-size:12px; }
+.message-search-result time { color:var(--muted); }
+.message-search-result span { grid-column:1/-1; white-space:pre-wrap; overflow-wrap:anywhere; }

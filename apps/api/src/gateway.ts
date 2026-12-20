@@ -104,6 +104,16 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     } catch (error: any) { return { ok: false, error: error?.getStatus?.() < 500 ? error.message : 'Message failed' }; }
   }
 
+  @SubscribeMessage('message:reaction')
+  async reaction(@ConnectedSocket() socket: Socket, @MessageBody() payload: unknown) {
+    try {
+      this.limited(socket);
+      const { event, members } = await this.chats.react(this.userId(socket), payload);
+      for (const member of members) this.server.to(`user:${member}`).emit('message:reaction', event);
+      return { ok: true };
+    } catch (error: any) { return { ok: false, error: error?.getStatus?.() < 500 ? error.message : 'Reaction failed' }; }
+  }
+
   @SubscribeMessage('message:edit')
   async edit(@ConnectedSocket() socket: Socket, @MessageBody() payload: unknown) {
     return this.changeMessage(socket, payload, 'edit');

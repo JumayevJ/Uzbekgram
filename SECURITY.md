@@ -14,6 +14,8 @@ This is a development-stage messaging MVP. **Do not deploy publicly without an i
 - Prisma parameterized database queries; basic input validation.
 - Per-connection message throttling and 4096-character message limit.
 - User search returns public profile fields only.
+- Reaction changes require conversation membership, use a six-emoji allowlist, and synchronize with deletion in a transaction.
+- Conversation search requires membership, validates query length, excludes deleted messages and limits returned rows.
 - Database uses unique constraints for idempotency and direct conversation pair uniqueness.
 
 ## Critical limitations before public launch

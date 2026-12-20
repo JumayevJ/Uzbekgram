@@ -22,6 +22,7 @@ model User {
   sessions     Session[]
   memberships  ConversationMember[]
   messages     Message[]
+  reactions    MessageReaction[]
   receipts     MessageReceipt[]
 }
 
@@ -70,6 +71,7 @@ model Message {
   replies        Message[]         @relation("MessageReplies")
   conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User              @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  reactions      MessageReaction[]
   receipts       MessageReceipt[]
   @@unique([conversationId, senderId, clientId])
   @@index([conversationId, createdAt, id])
@@ -85,4 +87,14 @@ model MessageReceipt {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([messageId, userId])
   @@index([userId, readAt])
+}
+
+model MessageReaction {
+  messageId String  @db.Uuid
+  userId    String  @db.Uuid
+  emoji     String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([messageId, userId])
+  @@index([userId])
 }

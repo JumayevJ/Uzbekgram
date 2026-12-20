@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { randomUUID } from 'node:crypto';
 
-test('desktop and mobile: two independent browser users exchange, reply, edit and delete', {timeout:60000,skip:process.env.UZBEKGRAM_BROWSER_TEST !== '1'}, async t => {
+test('desktop and mobile: two independent browser users exchange, react, search, reply, edit and delete', {timeout:60000,skip:process.env.UZBEKGRAM_BROWSER_TEST !== '1'}, async t => {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined, headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
   t.after(()=>browser.close());
   const suffix=randomUUID().replaceAll('-','').slice(0,8);
@@ -33,6 +33,13 @@ test('desktop and mobile: two independent browser users exchange, reply, edit an
   await a.page.getByRole('button',{name:'Xabar yuborish'}).click();
   await b.page.getByRole('button',{name:/Browser a/}).click();
   await b.page.locator('.message-text').filter({hasText:'Browser hello'}).waitFor();
+  await b.page.getByRole('button',{name:'Reaksiya qo‘shish'}).click();
+  await b.page.getByRole('button',{name:'Tanlash 👍'}).click();
+  await a.page.getByRole('button',{name:'Reaksiya 👍'}).waitFor();
+  await b.page.getByRole('button',{name:'Xabarlarni qidirish'}).click();
+  await b.page.getByLabel('Xabar ichidan qidirish').fill('BROWSER HELLO');
+  await b.page.locator('.message-search-result').filter({hasText:'Browser hello'}).waitFor();
+  await b.page.getByRole('button',{name:'Xabar qidiruvini yopish'}).click();
   await b.page.getByRole('button',{name:'Javob berish'}).click();
   await b.page.getByLabel('Xabar matni').fill('Browser reply');
   await b.page.getByRole('button',{name:'Xabar yuborish'}).click();

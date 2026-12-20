@@ -8,6 +8,7 @@ export type Receipt = { userId: string; deliveredAt: string | null; readAt: stri
 export type Message = {
   id: string; clientId: string; conversationId: string; senderId: string;
   content: string; createdAt: string; editedAt: string | null; deletedAt: string | null;
+  reactions: { userId: string; emoji: string }[];
   receipts: Receipt[]; sender?: Pick<User, 'id' | 'username' | 'firstName' | 'avatarUrl'>;
   replyToId?: string | null;
   replyTo?: { id: string; senderId: string; content: string; deletedAt: string | null } | null;
