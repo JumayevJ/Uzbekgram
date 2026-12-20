@@ -1,0 +1,414 @@
+'use client';
+
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { io, Socket } from 'socket.io-client';
+import {
+  ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, CircleHelp, LogOut,
+  Menu, MessageCircleMore, Moon, MoreVertical, Search, SendHorizontal,
+  Pencil, Reply, Trash2, Settings, ShieldCheck, Smile, Sun, UserRound, X,
+} from 'lucide-react';
+import Avatar from './Avatar';
+import { api, API_BASE, Conversation, Message, User } from '../lib/api';
+
+type SendAck = { ok: boolean; message?: Message; error?: string };
+const dateTime = (value: string) => new Intl.DateTimeFormat('uz-UZ', { hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+const shortDate = (value: string) => {
+  const date = new Date(value);
+  if (date.toDateString() === new Date().toDateString()) return dateTime(value);
+  return new Intl.DateTimeFormat('uz-UZ', { day: '2-digit', month: 'short' }).format(date);
+};
+const nameOf = (user: User | null) => user ? `${user.firstName} ${user.lastName}`.trim() || user.username : 'Foydalanuvchi';
+const getError = (error: unknown) => error instanceof Error ? error.message : 'Xatolik yuz berdi';
+
+function MessageStatus({ message }: { message: Message }) {
+  if (message.localState === 'sending') return <span className="status-symbol" title="Yuborilmoqda">◷</span>;
+  if (message.localState === 'failed') return <span className="status-error" title="Yuborilmadi">!</span>;
+  const read = message.receipts.some(receipt => receipt.readAt);
+  const delivered = message.receipts.some(receipt => receipt.deliveredAt);
+  return read || delivered
+    ? <CheckCheck size={15} className={read ? 'check-read' : 'check-delivered'} aria-label={read ? 'O‘qildi' : 'Yetkazildi'} />
+    : <Check size={15} aria-label="Yuborildi" />;
+}
+
+export default function Messenger() {
+  const router = useRouter();
+  const [me, setMe] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [search, setSearch] = useState('');
+  const [searchResults, setSearchResults] = useState<User[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [editing, setEditing] = useState<Message | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [typing, setTyping] = useState<Record<string, boolean>>({});
+  const [online, setOnline] = useState<Record<string, boolean>>({});
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profile, setProfile] = useState({ firstName: '', lastName: '', bio: '' });
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [notice, setNotice] = useState('');
+  const socketRef = useRef<Socket | null>(null);
+  const activeRef = useRef<string | null>(null);
+  const listEndRef = useRef<HTMLDivElement | null>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peerTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTypingSent = useRef(0);
+  const fetchingId = useRef(0);
+  const conversationsRequest = useRef(0);
+  const messagesArea = useRef<HTMLDivElement>(null);
+  const restoringScroll = useRef<{height:number; top:number} | null>(null);
+  const activeConversation = conversations.find(c => c.id === activeId);
+  const peer = activeConversation?.peer ?? null;
+
+  useEffect(() => {
+    const stored = localStorage.getItem('uzbekgram-theme');
+    if (stored === 'light' || stored === 'dark') setTheme(stored);
+    api<{ user: User }>('/api/auth/me').then(({ user }) => {
+      setMe(user);
+      setProfile({ firstName: user.firstName, lastName: user.lastName, bio: user.bio });
+    }).catch(() => router.replace('/login')).finally(() => setLoading(false));
+  }, [router]);
+
+  useEffect(() => { localStorage.setItem('uzbekgram-theme', theme); }, [theme]);
+  useEffect(() => { activeRef.current = activeId; }, [activeId]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 4500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const refreshConversations = useCallback(async () => {
+    const requestId = ++conversationsRequest.current;
+    try { const result = await api<Conversation[]>('/api/conversations'); if (requestId === conversationsRequest.current) setConversations(result); }
+    catch (error) { setNotice(getError(error)); }
+  }, []);
+
+  const markRead = useCallback((items: Message[], userId: string) => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    for (const message of items) if (message.senderId !== userId) {
+      const receipt = message.receipts.find(r => r.userId === userId);
+      if (!receipt?.readAt && document.visibilityState === 'visible') socket.emit('message:read', { messageId: message.id });
+      else if (!receipt?.deliveredAt) socket.emit('message:delivered', { messageId: message.id });
+    }
+  }, []);
+
+  const loadMessages = useCallback(async (id: string, userId: string) => {
+    const requestId = ++fetchingId.current;
+    setLoadingMessages(true);
+    try {
+      const response = await api<{ messages: Message[]; nextCursor: string | null }>(`/api/conversations/${id}/messages`);
+      if (requestId !== fetchingId.current || activeRef.current !== id) return;
+      setMessages(previous => {
+        const fetched = new Set(response.messages.map(m => m.id));
+        const clients = new Set(response.messages.map(m => m.senderId + ':' + m.clientId));
+        const latest = response.messages.at(-1)?.createdAt ?? '';
+        return [...response.messages, ...previous.filter(m => m.conversationId === id && !fetched.has(m.id) && !clients.has(m.senderId + ':' + m.clientId) && (m.localState || m.createdAt >= latest))];
+      });
+      setNextCursor(response.nextCursor);
+      markRead(response.messages, userId);
+      refreshConversations();
+    } catch (error) { setNotice(getError(error)); }
+    finally { if (requestId === fetchingId.current) setLoadingMessages(false); }
+  }, [markRead, refreshConversations]);
+
+  useEffect(() => {
+    if (!me) return;
+    let disposed = false;
+    const socket = io(`${API_BASE}/chat`, { withCredentials: true, transports: ['websocket', 'polling'], reconnection: true });
+    socketRef.current = socket;
+    socket.on('connect', () => {
+      if (disposed) return;
+      setConnected(true);
+      refreshConversations();
+      if (activeRef.current) loadMessages(activeRef.current, me.id);
+    });
+    socket.on('disconnect', () => { setConnected(false); setOnline({}); setTyping({}); });
+    socket.on('presence:snapshot', (presence: Record<string, boolean>) => setOnline(presence));
+    socket.on('connect_error', () => setConnected(false));
+    socket.on('conversation:update', () => refreshConversations());
+    socket.on('message:new', (message: Message) => {
+      if (disposed) return;
+      if (activeRef.current === message.conversationId) {
+        setMessages(previous => {
+          const index = previous.findIndex(m => m.id === message.id || (m.clientId === message.clientId && m.senderId === message.senderId));
+          if (index >= 0) return previous.map((m, at) => at === index ? message : m);
+          return [...previous, message];
+        });
+        if (message.senderId !== me.id) {
+          socket.emit(document.visibilityState === 'visible' ? 'message:read' : 'message:delivered', { messageId: message.id });
+        }
+      } else if (message.senderId !== me.id) {
+        socket.emit('message:delivered', { messageId: message.id });
+      }
+      refreshConversations();
+    });
+    socket.on('message:updated', (updated: Message) => {
+      if (activeRef.current !== updated.conversationId) return;
+      setMessages(previous => previous.map(m => m.id === updated.id ? updated : m.replyTo?.id === updated.id
+        ? {...m, replyTo: {id: updated.id, senderId: updated.senderId, content: updated.content, deletedAt: updated.deletedAt}} : m));
+      setReplyTo(current => current?.id === updated.id ? updated.deletedAt ? null : updated : current);
+    });
+    socket.on('message:receipt', (receipt: { messageId: string; userId: string; kind: 'read' | 'delivered' }) => {
+      setMessages(previous => previous.map(m => m.id === receipt.messageId ? {
+        ...m,
+        receipts: m.receipts.map(r => r.userId === receipt.userId ? {
+          ...r, deliveredAt: r.deliveredAt ?? new Date().toISOString(),
+          ...(receipt.kind === 'read' ? { readAt: new Date().toISOString() } : {}),
+        } : r),
+      } : m));
+    });
+    socket.on('typing:update', ({ conversationId, typing: isTyping }: { conversationId: string; typing: boolean }) => {
+      setTyping(current => ({ ...current, [conversationId]: isTyping }));
+      if (peerTypingTimer.current) clearTimeout(peerTypingTimer.current);
+      if (isTyping) peerTypingTimer.current = setTimeout(() => setTyping(current => ({ ...current, [conversationId]: false })), 2500);
+    });
+    socket.on('presence:update', ({ userId, online: isOnline }: { userId: string; online: boolean }) => {
+      setOnline(current => ({ ...current, [userId]: isOnline }));
+    });
+    refreshConversations();
+    return () => {
+      disposed = true;
+      socket.disconnect(); socketRef.current = null;
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+      if (peerTypingTimer.current) clearTimeout(peerTypingTimer.current);
+    };
+  }, [me, refreshConversations, loadMessages]);
+
+  useEffect(() => {
+    if (search.trim().length < 2) { setSearchResults([]); setSearching(false); return; }
+    const ctrl = new AbortController();
+    const timeout = setTimeout(() => {
+      setSearching(true);
+      api<User[]>(`/api/users/search?q=${encodeURIComponent(search.trim())}`, { signal: ctrl.signal })
+        .then(results => { if (!ctrl.signal.aborted) setSearchResults(results); })
+        .catch(error => { if (!ctrl.signal.aborted) setNotice(getError(error)); })
+        .finally(() => { if (!ctrl.signal.aborted) setSearching(false); });
+    }, 300);
+    return () => { clearTimeout(timeout); ctrl.abort(); };
+  }, [search]);
+
+  useEffect(() => {
+    if (restoringScroll.current && messagesArea.current) {
+      const {height, top} = restoringScroll.current;
+      messagesArea.current.scrollTop = top + messagesArea.current.scrollHeight - height;
+      restoringScroll.current = null;
+    } else listEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+  }, [messages.length, activeId]);
+  useEffect(() => {
+    if (!me) return;
+    const listener = () => { if (document.visibilityState === 'visible' && activeRef.current) loadMessages(activeRef.current, me.id); };
+    document.addEventListener('visibilitychange', listener);
+    return () => document.removeEventListener('visibilitychange', listener);
+  }, [me, loadMessages]);
+
+  const selectChat = useCallback((id: string) => {
+    if (activeRef.current === id) return;
+    if (activeRef.current) socketRef.current?.emit('typing:update', {conversationId: activeRef.current, typing: false});
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    setActiveId(id); activeRef.current = id;
+    setNextCursor(null);
+    setSearch(''); setText(''); setMessages([]); setReplyTo(null); setEditing(null); setActionBusy(false);
+    if (me) loadMessages(id, me.id);
+  }, [loadMessages, me]);
+
+  const createChat = async (userId: string) => {
+    try {
+      const conversation = await api<{ id: string }>('/api/conversations/direct', { method: 'POST', body: JSON.stringify({ userId }) });
+      await refreshConversations();
+      selectChat(conversation.id);
+    } catch (error) { setNotice(getError(error)); }
+  };
+
+  const changeMessage = async (message: Message, action: 'edit' | 'delete') => {
+    const socket = socketRef.current;
+    if (!socket?.connected || actionBusy) return;
+    if (action === 'delete' && !window.confirm('Bu xabar hamma uchun o‘chirilsinmi?')) return;
+    const id = activeRef.current;
+    setActionBusy(true);
+    try {
+      const result: SendAck = await socket.timeout(10000).emitWithAck(`message:${action}`, {messageId: message.id, content: text});
+      if (!result.ok) throw new Error(result.error ?? 'Xatolik yuz berdi');
+      if (activeRef.current === id && action === 'edit') { setEditing(null); setText(''); }
+    } catch (error) { setNotice(getError(error)); }
+    finally { setActionBusy(false); }
+  };
+
+  const send = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!activeId || !me || !text.trim() || actionBusy) return;
+    if (editing) { void changeMessage(editing, 'edit'); return; }
+    const socket = socketRef.current;
+    if (!socket?.connected) { setNotice('Aloqa uzilgan. Ulanishni kuting.'); return; }
+    const content = text.trim();
+    const clientId = crypto.randomUUID();
+    const optimistic: Message = {
+      id: clientId, clientId, conversationId: activeId, senderId: me.id,
+      content, replyToId: replyTo?.id ?? null, replyTo: replyTo ? {id: replyTo.id, senderId: replyTo.senderId, content: replyTo.content, deletedAt: replyTo.deletedAt} : null, createdAt: new Date().toISOString(), receipts: [], editedAt: null, deletedAt: null, localState: 'sending',
+    };
+    setText(''); setReplyTo(null); setMessages(previous => [...previous, optimistic]);
+    socket.emit('typing:update', { conversationId: activeId, typing: false });
+    socket.timeout(10000).emit('message:send', { conversationId: activeId, clientId, content, replyToId: optimistic.replyToId },
+      (error: Error | null, result?: SendAck) => {
+        if (activeRef.current !== activeId) return;
+        if (error || !result?.ok || !result.message) {
+          setMessages(previous => previous.map(m => m.clientId === clientId && m.localState === 'sending' ? { ...m, localState: 'failed' } : m));
+          setNotice(result?.error ?? 'Xabar yuborilmadi. Matnni qayta yuboring.');
+          return;
+        }
+        const persisted = result.message;
+        setMessages(previous => previous.map(m => m.clientId === clientId && m.senderId === me.id ? persisted : m));
+        refreshConversations();
+      });
+  };
+
+  const typingChanged = (value: string) => {
+    setText(value);
+    if (!activeId) return;
+    const socket = socketRef.current;
+    const now = Date.now();
+    if (socket?.connected && now - lastTypingSent.current > 900) {
+      socket.emit('typing:update', { conversationId: activeId, typing: true });
+      lastTypingSent.current = now;
+    }
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => socket?.emit('typing:update', { conversationId: activeId, typing: false }), 1300);
+  };
+
+  const keyboard = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); }
+  };
+
+  const loadOlder = async () => {
+    if (!activeId || !nextCursor || !me || loadingOlder) return;
+    const conversationId = activeId;
+    setLoadingOlder(true);
+    try {
+      const page = await api<{ messages: Message[]; nextCursor: string | null }>(`/api/conversations/${activeId}/messages?before=${encodeURIComponent(nextCursor)}`);
+      if (activeRef.current !== conversationId) return;
+      if (messagesArea.current) restoringScroll.current = {height: messagesArea.current.scrollHeight, top: messagesArea.current.scrollTop};
+      setMessages(previous => [...page.messages.filter(m => !previous.some(p => p.id === m.id)), ...previous]);
+      setNextCursor(page.nextCursor);
+      markRead(page.messages, me.id);
+    } catch (error) { setNotice(getError(error)); } finally { setLoadingOlder(false); }
+  };
+
+  const logout = async () => {
+    try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); }
+    catch (error) { setNotice(getError(error)); return; }
+    socketRef.current?.disconnect();
+    router.replace('/login');
+  };
+
+  const saveProfile = async (event: FormEvent) => {
+    event.preventDefault(); setProfileBusy(true);
+    try {
+      const updated = await api<User>('/api/users/me', { method: 'PATCH', body: JSON.stringify(profile) });
+      setMe(previous => ({ ...previous!, ...updated }));
+      setProfileOpen(false); setNotice('Profil saqlandi.');
+    } catch (error) { setNotice(getError(error)); }
+    finally { setProfileBusy(false); }
+  };
+
+  if (loading || !me) return <div className="boot-screen"><div className="brand-symbol"><MessageCircleMore /></div><p>Uzbekgram yuklanmoqda...</p></div>;
+
+  return <main className={`messenger theme-${theme} ${activeId ? 'has-chat' : ''}`}>
+    <aside className="sidebar">
+      <div className="sidebar-header">
+        <button className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} title="Menyu" aria-label="Menyu"><Menu size={22} /></button>
+        <div className="side-logo"><span className="logo-dot">↗</span> uzbekgram<span>.</span></div>
+        <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Mavzuni almashtirish" aria-label="Mavzuni almashtirish">{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
+        {menuOpen && <div className="dropdown-menu">
+          <button onClick={() => { setProfileOpen(true); setMenuOpen(false); }}><UserRound size={17} /> Mening profilim</button>
+          <button onClick={() => { setTheme(theme === 'dark' ? 'light' : 'dark'); setMenuOpen(false); }}><Settings size={17} /> Mavzuni o‘zgartirish</button>
+          <button onClick={() => { setMenuOpen(false); logout(); }}><LogOut size={17} /> Chiqish</button>
+        </div>}
+      </div>
+      <div className="search-wrap"><Search size={19} /><input aria-label="Foydalanuvchilarni qidirish" value={search} onChange={e => setSearch(e.target.value)} placeholder="Username yoki ismni qidiring" />{search && <button aria-label="Qidiruvni tozalash" onClick={() => setSearch('')}><X size={15} /></button>}</div>
+      <div className="section-heading"><span>{search.trim().length >= 2 ? 'Qidiruv natijalari' : 'Xabarlar'}</span><span className="badge-count">{search.trim().length >= 2 ? searchResults.length : conversations.length}</span></div>
+      <div className="conversation-list">
+        {search.trim().length >= 2 ? <>
+          {searching && <div className="list-note">Qidirilmoqda...</div>}
+          {!searching && !searchResults.length && <div className="list-note">Hech kim topilmadi.</div>}
+          {searchResults.map(person => <button className="conversation-item" key={person.id} onClick={() => createChat(person.id)}>
+            <Avatar user={person} /><div className="conversation-info"><strong>{nameOf(person)}</strong><span>@{person.username}</span></div><ArrowRight size={18} className="muted" />
+          </button>)}
+        </> : <>
+          {!conversations.length && <div className="list-note">Hozircha suhbat yo‘q.<br />Yuqoridan do‘stingizni qidiring.</div>}
+          {conversations.map(conv => <button className={`conversation-item ${activeId === conv.id ? 'selected' : ''}`} key={conv.id} onClick={() => selectChat(conv.id)}>
+            <Avatar user={conv.peer} online={conv.peer ? !!online[conv.peer.id] : false} />
+            <div className="conversation-info"><div className="conversation-top"><strong>{nameOf(conv.peer)}</strong><time>{conv.lastMessage ? shortDate(conv.lastMessage.createdAt) : ''}</time></div>
+              <div className="conversation-preview"><span>{conv.lastMessage ? `${conv.lastMessage.senderId === me.id ? 'Siz: ' : ''}${conv.lastMessage.deletedAt ? 'Xabar o‘chirildi' : conv.lastMessage.content}` : `@${conv.peer?.username ?? ''}`}</span>
+                {conv.unreadCount > 0 && <i className="unread-counter">{conv.unreadCount > 99 ? '99+' : conv.unreadCount}</i>}
+              </div>
+            </div>
+          </button>)}
+        </>}
+      </div>
+      <div className="sidebar-user" onClick={() => setProfileOpen(true)} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setProfileOpen(true); }}>
+        <Avatar user={me} size="small" /><div className="sidebar-user-info"><strong>{nameOf(me)}</strong><span>@{me.username}</span></div><Settings size={18} className="muted" />
+      </div>
+    </aside>
+
+    <section className="conversation-panel">
+      {!activeId ? <div className="empty-chat"><div className="empty-illustration"><MessageCircleMore size={76} strokeWidth={1.25} /></div><h2>Muloqot shu yerdan boshlanadi</h2><p>Do‘stlaringizni qidiring va xavfsiz, tezkor xabar almashishni boshlang.</p><div className="welcome-pill"><ShieldCheck size={16} /> Uzbekgram MVP • Real-time chat</div></div> : <>
+        <header className="chat-header">
+          <button className="icon-btn mobile-back" aria-label="Chatlar ro‘yxatiga qaytish" onClick={() => { setActiveId(null); activeRef.current = null; }}><ArrowLeft /></button>
+          <Avatar user={peer} size="small" online={peer ? !!online[peer.id] : false} />
+          <div className="chat-contact"><strong>{nameOf(peer)}</strong><span className={typing[activeId] ? 'typing-label' : ''}>{typing[activeId] ? 'yozmoqda...' : peer && online[peer.id] ? 'online' : connected ? `@${peer?.username ?? ''}` : 'Qayta ulanmoqda...'}</span></div>
+          <div className="chat-actions"><span className={`connection-indicator ${connected ? 'connected' : ''}`} title={connected ? 'Ulangan' : 'Aloqa uzilgan'} /> <button className="icon-btn" title="Suhbat ma’lumotlari" onClick={() => setNotice(`@${peer?.username ?? ''}`)}><MoreVertical size={21} /></button></div>
+        </header>
+        <div className="messages-area" ref={messagesArea}>
+          <div className="messages-content">
+            {nextCursor && <button className="load-older" onClick={loadOlder} disabled={loadingOlder}><ChevronDown size={15} className="rotate-icon" /> Oldingi xabarlarni yuklash</button>}
+            {loadingMessages && <div className="messages-hint">Xabarlar yuklanmoqda...</div>}
+            {!loadingMessages && !messages.length && <div className="first-message"><Smile size={33} /><strong>Yangi suhbat</strong><span>Birinchi xabarni yuboring 👋</span></div>}
+            {messages.map((message, index) => {
+              const mine = message.senderId === me.id;
+              const date = new Date(message.createdAt).toDateString();
+              const showDate = index === 0 || new Date(messages[index - 1].createdAt).toDateString() !== date;
+              return <div key={message.id}>
+                {showDate && <div className="date-divider"><span>{new Intl.DateTimeFormat('uz-UZ', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(message.createdAt))}</span></div>}
+                <div className={`message-row ${mine ? 'outgoing' : 'incoming'}`}><div className={`message-bubble ${mine ? 'bubble-out' : 'bubble-in'}`}>
+                  {message.replyTo && !message.deletedAt && <div className="reply-quote">{message.replyTo.deletedAt ? 'Xabar o‘chirildi' : message.replyTo.content}</div>}
+                  <span className={message.deletedAt ? "message-text deleted-message" : "message-text"}>{message.deletedAt ? 'Xabar o‘chirildi' : message.content}</span>
+                  <div className="bubble-footer">{message.editedAt && !message.deletedAt && <span className="edited-label">tahrirlangan</span>}<time>{dateTime(message.createdAt)}</time>{mine && !message.deletedAt && <MessageStatus message={message} />}</div>
+                  {!message.deletedAt && !message.localState && <div className="message-tools">
+                    <button type="button" title="Javob berish" aria-label="Javob berish" onClick={() => {setEditing(null); setReplyTo(message);}}><Reply size={15}/></button>
+                    {mine && <><button type="button" title="Tahrirlash" aria-label="Tahrirlash" onClick={() => {setReplyTo(null);setEditing(message);setText(message.content);}}><Pencil size={14}/></button><button type="button" title="O‘chirish" aria-label="O‘chirish" onClick={() => changeMessage(message,'delete')} disabled={actionBusy}><Trash2 size={14}/></button></>}
+                  </div>}
+                </div></div>
+              </div>;
+            })}
+            <div ref={listEndRef} />
+          </div>
+        </div>
+        {(replyTo || editing) && <div className="composer-context"><div><strong>{editing ? 'Xabarni tahrirlash' : 'Javob berish'}</strong><span>{(editing ?? replyTo)?.content}</span></div><button className="icon-btn" aria-label="Bekor qilish" onClick={() => {if (editing) setText('');setEditing(null);setReplyTo(null);}}><X size={18}/></button></div>}
+        <form className="message-composer" onSubmit={send}>
+          <span className="composer-emoji" aria-hidden="true"><Smile size={22} /></span>
+          <textarea aria-label="Xabar matni" value={text} onChange={e => typingChanged(e.target.value)} onKeyDown={keyboard} rows={1} placeholder="Xabar yozing..." maxLength={4096} />
+          <button type="submit" className="send-button" title="Yuborish" aria-label="Xabar yuborish" disabled={!text.trim() || !connected || actionBusy}><SendHorizontal size={21} /></button>
+        </form>
+      </>}
+    </section>
+
+    {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Yopish"><X size={15} /></button></div>}
+    {profileOpen && <div className="modal-backdrop" onClick={() => setProfileOpen(false)}><div className="profile-modal" role="dialog" aria-modal="true" aria-label="Profilni tahrirlash" onClick={e => e.stopPropagation()}>
+      <div className="modal-top"><h2>Shaxsiy profil</h2><button className="icon-btn" onClick={() => setProfileOpen(false)}><X /></button></div>
+      <div className="profile-identity"><Avatar user={me} size="large" /><strong>{nameOf(me)}</strong><span>@{me.username}</span></div>
+      <form onSubmit={saveProfile} className="profile-fields"><label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label><label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label><label>Bio<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label><button className="button-primary" disabled={profileBusy} type="submit">{profileBusy ? 'Saqlanmoqda...' : 'O‘zgarishlarni saqlash'}</button></form>
+      <div className="profile-notice"><CircleHelp size={15} /> Email: {me.email}</div>
+      <button className="logout-row" onClick={logout}><LogOut size={17} /> Akkauntdan chiqish</button>
+    </div></div>}
+  </main>;
+}

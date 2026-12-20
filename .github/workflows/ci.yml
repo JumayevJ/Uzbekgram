@@ -1,0 +1,65 @@
+name: Uzbekgram CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: uzbekgram
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: uzbekgram
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uzbekgram -d uzbekgram"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://uzbekgram:ci-test-password@localhost:5432/uzbekgram?schema=public
+      WEB_ORIGIN: http://localhost:3000
+      PORT: 4000
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Generate database client
+        run: npm run db:generate --workspace @uzbekgram/api
+      - name: Apply database migrations
+        run: npm run db:deploy
+      - name: Validate file structure
+        run: npm run check:structure
+      - name: Build API and web
+        run: npm run build
+      - name: Start API
+        run: |
+          npm run start --workspace @uzbekgram/api > /tmp/uzbekgram-api.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl --fail --silent http://localhost:4000/api/health && break
+            sleep 2
+          done
+          curl --fail http://localhost:4000/api/health || (cat /tmp/uzbekgram-api.log && exit 1)
+      - name: Real API and WebSocket integration test
+        run: UZBEKGRAM_LIVE_TEST=1 npm run check:live
+      - name: Install Chromium
+        run: npx playwright-core install --with-deps chromium
+      - name: Start web
+        run: |
+          npm run start --workspace @uzbekgram/web -- -H 127.0.0.1 > /tmp/uzbekgram-web.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl --fail --silent http://localhost:3000/login > /dev/null && break
+            sleep 2
+          done
+          curl --fail --silent http://localhost:3000/login > /dev/null || (cat /tmp/uzbekgram-web.log && exit 1)
+      - name: Desktop and mobile browser test
+        run: UZBEKGRAM_BROWSER_TEST=1 npm run check:browser

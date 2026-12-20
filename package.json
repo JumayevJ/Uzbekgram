@@ -1,0 +1,23 @@
+{
+  "name": "uzbekgram",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev --workspace @uzbekgram/api",
+    "dev:web": "npm run dev --workspace @uzbekgram/web",
+    "build": "npm run build --workspace @uzbekgram/api && npm run build --workspace @uzbekgram/web",
+    "db:deploy": "npm run db:deploy --workspace @uzbekgram/api",
+    "check:structure": "node --test tests/structure.test.mjs",
+    "check:live": "node --test tests/live-messaging.test.mjs",
+    "check:browser": "node --test tests/browser.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.9"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}
