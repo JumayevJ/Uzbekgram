@@ -5,7 +5,8 @@
 - **Persistence:** PostgreSQL via Prisma ORM; versioned additive SQL migrations.
 - **Authentication:** 256-bit random opaque session cookie; SHA-256 hash in DB, seven-day expiry, HttpOnly, SameSite=Lax, Secure in production. No JWT is currently required.
 - **Real-time:** The `/chat` Socket.IO namespace authenticates from cookies. Socket connections join their own `user:<id>` room; events fan out to members' rooms after database writes. Browser reconnects refetch missed messages.
-- **Storage:** Text messages only in the initial milestone. No binary attachments in DB.
+- **Storage:** Private media bytes in a separate PostgreSQL table for bounded MVP uploads; migrate to object storage before scale.
+- **Mobile:** Expo React Native; bearer sessions share server-side hashed-session logic with web cookies. Native credentials use SecureStore.
 
 ## Message path
 
@@ -34,6 +35,10 @@ The additive reply migration references another message. The service checks same
 `message:reaction` sets or removes the authenticated user’s reaction. The server validates the emoji allowlist and chat membership, locks the message row during updates, persists the unique message/user reaction, then broadcasts a delta to participants. Deletion removes reactions within the same transaction.
 
 `GET /api/conversations/:id/messages/search?q=...` checks membership, validates the 2–100 character query, escapes LIKE wildcard characters, excludes deleted messages and returns at most 50 newest matches. This is bounded substring search rather than indexed full-text search; benchmark large histories before scaling.
+
+## Native and media data path
+
+Native HTTP uses a bearer token, and Socket.IO sends it during authenticated handshake. The same session expiry and logout revocation apply. Media uses a guarded multipart endpoint; metadata is included with message history but bytes are only returned by a membership-checked attachment endpoint. Upload commits before the message event is emitted. Explicitly configured Expo push registration is session-bound; provider delivery is best effort, with generic message-free content. No durable push outbox or receipt processing is implemented.
 
 ## Next architecture milestones
 

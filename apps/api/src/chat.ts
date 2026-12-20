@@ -9,6 +9,7 @@ const PUBLIC_PROFILE = { id: true, username: true, firstName: true, lastName: tr
 const MESSAGE_INCLUDES = {
   sender: { select: { id: true, username: true, firstName: true, avatarUrl: true } },
   replyTo: { select: { id: true, senderId: true, content: true, deletedAt: true } },
+  attachment: { select: { mime: true, size: true } },
   reactions: { select: { userId: true, emoji: true } },
   receipts: { select: { userId: true, deliveredAt: true, readAt: true } },
 } as const;
@@ -157,7 +158,7 @@ export class ChatService {
     return { event, members: members.map(m => m.userId) };
   }
 
-  async send(me: string, input: any) {
+  async send(me: string, input: any, attachment?: {mime: string; size: number; data: Buffer}) {
     const conversationId = asId(input?.conversationId);
     const clientId = asId(input?.clientId);
     const content = input?.content;
@@ -177,6 +178,7 @@ export class ChatService {
         const saved = await tx.message.create({
           data: {
             conversationId, senderId: me, clientId, content: content.trim(), replyToId,
+            ...(attachment ? { attachment: { create: {...attachment, data: Uint8Array.from(attachment.data)} } } : {}),
             receipts: { create: members.filter(m => m.userId !== me).map(m => ({ userId: m.userId })) },
           },
           include: MESSAGE_INCLUDES,
@@ -208,7 +210,10 @@ export class ChatService {
         data: action === 'delete' ? { content: '', deletedAt: new Date() } : { content: content.trim(), editedAt: new Date() },
       });
       if (!result.count) throw new BadRequestException('Message already deleted');
-      if (action === 'delete') await tx.messageReaction.deleteMany({ where: { messageId: id } });
+      if (action === 'delete') {
+        await tx.messageReaction.deleteMany({ where: { messageId: id } });
+        await tx.messageAttachment.deleteMany({ where: { messageId: id } });
+      }
       return tx.message.findUniqueOrThrow({ where: { id }, include: MESSAGE_INCLUDES });
     });
     const members = await this.prisma.conversationMember.findMany({ where: { conversationId: message.conversationId }, select: { userId: true } });

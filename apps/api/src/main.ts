@@ -20,8 +20,8 @@ async function bootstrap() {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && req.headers.origin && req.headers.origin !== origin) {
       return next(new BadRequestException('Invalid request origin'));
     }
-    if (req.method === 'POST' && ['/api/auth/login', '/api/auth/register'].includes(req.path)) {
-      const key = `${req.socket.remoteAddress ?? 'unknown'}:${req.path}`;
+    if (req.method === 'POST' && ['/api/auth/login', '/api/auth/register', '/api/auth/mobile/login', '/api/auth/mobile/register'].includes(req.path)) {
+      const key = `${req.socket.remoteAddress ?? 'unknown'}:${req.path.replace('/mobile/', '/')}`;
       const now = Date.now();
       const recent = (attempts.get(key) ?? []).filter(t => now - t < 5 * 60_000);
       if (recent.length >= 20) return next(new HttpException('Too many requests. Try later.', HttpStatus.TOO_MANY_REQUESTS));

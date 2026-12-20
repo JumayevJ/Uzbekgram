@@ -3,6 +3,7 @@ import { ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect,
 import { Namespace, Socket } from 'socket.io';
 import { AuthService } from './auth';
 import { ChatService } from './chat';
+import { PushService } from './push';
 import { PrismaService } from './prisma';
 
 const origin = process.env.WEB_ORIGIN ?? 'http://localhost:3000';
@@ -12,7 +13,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   @WebSocketServer() server!: Namespace;
   private readonly logger = new Logger(ChatGateway.name);
   private readonly clients = new Map<string, Set<string>>();
-  constructor(private readonly auth: AuthService, private readonly chats: ChatService, private readonly prisma: PrismaService) {}
+  constructor(private readonly auth: AuthService, private readonly chats: ChatService, private readonly prisma: PrismaService, private readonly push: PushService) {}
 
   afterInit(namespace: Namespace) {
     // Socket.IO middleware completes before the client sees "connect".
@@ -20,7 +21,9 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       try {
         const suppliedOrigin = socket.handshake.headers.origin;
         if (suppliedOrigin && suppliedOrigin !== origin) return next(new Error('Invalid origin'));
-        const session = await this.auth.resolveSession(socket.handshake.headers.cookie);
+        const raw = socket.handshake.auth?.token;
+        const token = raw === undefined ? undefined : typeof raw === 'string' ? raw : '';
+        const session = await this.auth.resolveSession(socket.handshake.headers.cookie, token);
         if (!session) return next(new Error('Not authenticated'));
         socket.data.userId = session.userId;
         socket.data.tokenHash = session.tokenHash;
@@ -39,7 +42,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       await socket.join([`user:${userId}`, `session:${socket.data.tokenHash}`]);
       if (!socket.connected) return;
       // Recheck after joining so a concurrent logout cannot leave a stale room.
-      if (!(await this.auth.resolveSession(socket.handshake.headers.cookie))) return socket.disconnect(true);
+      if (!(await this.auth.resolveSession(socket.handshake.headers.cookie, socket.handshake.auth?.token))) return socket.disconnect(true);
       if (!socket.connected) return;
       const expiresIn = Math.max(0, socket.data.expiresAt - Date.now());
       socket.data.expiryTimer = setTimeout(() => socket.disconnect(true), expiresIn);
@@ -88,18 +91,21 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     socket.data.history = history;
   }
 
+  publishNew(message: {conversationId: string; senderId: string}, members: string[]) {
+    void this.push.notify(members.filter(id => id !== message.senderId));
+    for (const memberId of members) {
+      this.server.to(`user:${memberId}`).emit('message:new', message);
+      this.server.to(`user:${memberId}`).emit('conversation:update', { id: message.conversationId });
+    }
+  }
+
   @SubscribeMessage('message:send')
   async send(@ConnectedSocket() socket: Socket, @MessageBody() payload: unknown) {
     try {
       this.limited(socket);
       const me = this.userId(socket);
       const { message, isNew, members } = await this.chats.send(me, payload);
-      if (isNew) {
-        for (const memberId of members) {
-          this.server.to(`user:${memberId}`).emit('message:new', message);
-          this.server.to(`user:${memberId}`).emit('conversation:update', { id: message.conversationId });
-        }
-      }
+      if (isNew) this.publishNew(message, members);
       return { ok: true, message };
     } catch (error: any) { return { ok: false, error: error?.getStatus?.() < 500 ? error.message : 'Message failed' }; }
   }

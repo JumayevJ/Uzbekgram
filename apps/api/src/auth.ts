@@ -9,7 +9,7 @@ import * as argon2 from 'argon2';
 import { PrismaService } from './prisma';
 
 type PublicUser = { id: string; firstName: string; lastName: string; username: string; email: string; bio: string; avatarUrl: string | null };
-export type AuthorizedRequest = Request & { authUser: PublicUser };
+export type AuthorizedRequest = Request & { authUser: PublicUser; authSessionId: string };
 const PUBLIC_USER = { id: true, firstName: true, lastName: true, username: true, email: true, bio: true, avatarUrl: true } as const;
 const SID = 'uzbekgram_sid';
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -58,8 +58,8 @@ export class AuthService {
     return { token, user: { id: user.id, username: user.username, email: user.email, firstName: user.firstName, lastName: user.lastName, avatarUrl: user.avatarUrl, bio: user.bio } };
   }
 
-  async resolveSession(cookieHeader?: string) {
-    const sid = cookieFromHeader(cookieHeader);
+  async resolveSession(cookieHeader?: string, bearer?: string) {
+    const sid = bearer ?? cookieFromHeader(cookieHeader);
     if (!sid || !/^[0-9a-f]{64}$/.test(sid)) return null;
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: hashToken(sid) },
@@ -69,12 +69,12 @@ export class AuthService {
     return session;
   }
 
-  async resolve(cookieHeader?: string): Promise<PublicUser | null> {
-    return (await this.resolveSession(cookieHeader))?.user ?? null;
+  async resolve(cookieHeader?: string, bearer?: string): Promise<PublicUser | null> {
+    return (await this.resolveSession(cookieHeader, bearer))?.user ?? null;
   }
 
-  async logout(cookieHeader?: string): Promise<void> {
-    const sid = cookieFromHeader(cookieHeader);
+  async logout(cookieHeader?: string, bearer?: string): Promise<void> {
+    const sid = bearer ?? cookieFromHeader(cookieHeader);
     if (sid) {
       const tokenHash = hashToken(sid);
       await this.prisma.session.updateMany({ where: { tokenHash, revokedAt: null }, data: { revokedAt: new Date() } });
@@ -83,14 +83,21 @@ export class AuthService {
   }
 }
 
+export function bearerFromHeader(header?: string) {
+  if (header === undefined) return undefined;
+  // Invalid explicit credentials must not silently fall back to a cookie.
+  return /^Bearer ([0-9a-f]{64})$/.exec(header)?.[1] ?? '';
+}
+
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(private readonly auth: AuthService) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthorizedRequest>();
-    const user = await this.auth.resolve(request.headers.cookie);
-    if (!user) throw new UnauthorizedException('Sign in to continue');
-    request.authUser = user;
+    const session = await this.auth.resolveSession(request.headers.cookie, bearerFromHeader(request.headers.authorization));
+    if (!session) throw new UnauthorizedException('Sign in to continue');
+    request.authUser = session.user;
+    request.authSessionId = session.id;
     return true;
   }
 }
@@ -114,6 +121,15 @@ export class AuthController {
     return { user };
   }
 
+  @Post('mobile/register')
+  async mobileRegister(@Body() input: unknown) {
+    const user = await this.auth.register(input);
+    return this.auth.login({ identity: user.email, password: (input as any).password });
+  }
+
+  @Post('mobile/login')
+  mobileLogin(@Body() input: unknown) { return this.auth.login(input); }
+
   @UseGuards(AuthGuard)
   @Get('me')
   me(@Req() request: AuthorizedRequest) { return { user: request.authUser }; }
@@ -121,7 +137,7 @@ export class AuthController {
   @UseGuards(AuthGuard)
   @Post('logout')
   async logout(@Req() request: AuthorizedRequest, @Res({ passthrough: true }) res: Response) {
-    await this.auth.logout(request.headers.cookie);
+    await this.auth.logout(request.headers.cookie, bearerFromHeader(request.headers.authorization));
     res.clearCookie(SID, cookieSettings());
     return { ok: true };
   }

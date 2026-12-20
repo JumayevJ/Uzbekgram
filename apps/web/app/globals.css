@@ -158,3 +158,5 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .message-search-result { padding:8px 4px; border-top:1px solid var(--divider); display:grid; grid-template-columns:1fr auto; gap:4px; font-size:12px; }
 .message-search-result time { color:var(--muted); }
 .message-search-result span { grid-column:1/-1; white-space:pre-wrap; overflow-wrap:anywhere; }
+
+.attachment-download { display:block; color:var(--accent); margin-top:6px; font-size:12px; }

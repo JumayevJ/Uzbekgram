@@ -3,6 +3,8 @@ import { AuthController, AuthGuard, AuthService } from './auth';
 import { ChatController, ChatService } from './chat';
 import { ChatGateway } from './gateway';
 import { PrismaModule } from './prisma';
+import { PushController, PushService } from './push';
+import { MediaController } from './media';
 import { Controller, Get } from '@nestjs/common';
 
 @Controller('api')
@@ -12,7 +14,7 @@ class HealthController {
 
 @Module({
   imports: [PrismaModule],
-  controllers: [HealthController, AuthController, ChatController],
-  providers: [AuthService, AuthGuard, ChatService, ChatGateway],
+  controllers: [HealthController, AuthController, ChatController, MediaController, PushController],
+  providers: [AuthService, AuthGuard, ChatService, ChatGateway, PushService],
 })
 export class AppModule {}

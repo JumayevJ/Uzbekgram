@@ -1,0 +1,29 @@
+# Uzbekgram mobile (Android / iOS)
+
+This Expo React Native application uses the same API and PostgreSQL data as the web app. It is not a WebView.
+
+## Android test APK
+
+Open the repository's Actions tab → **Uzbekgram Android APK** → select a successful run → **Artifacts → Uzbekgram-Android**. Extract the ZIP to obtain `Uzbekgram.apk`. The CI artifact is a test build with a development signing key, not a Play Store release. The APK requires an accessible HTTPS Uzbekgram API server. The app asks for its origin (for example, `https://api.example.com`); never provide a third-party server you do not trust. No live backend is deployed by this repository.
+
+## Local development
+
+Run the existing root API/database using the root README; run `npm ci` in this directory. For local devices, use a trusted HTTPS reverse proxy or development emulator networking. Native HTTP is permitted by the JS client only in development, but the native OS may still block it. Do not send credentials over plaintext networks.
+
+```bash
+npm run check
+npm run export:android
+npm run export:ios
+npx expo prebuild --platform android --no-install
+npm run android
+# macOS + Xcode and an appropriate signing identity:
+npm run ios
+```
+
+## Push configuration (optional, disabled by default)
+
+An Expo project with its own project UUID and Firebase Cloud Messaging configuration (Android) or APNs credentials (iOS) is required. Set `EXPO_PUBLIC_PROJECT_ID` before building, and `GOOGLE_SERVICES_JSON` to the path of your own Firebase configuration file for Android. Configure the provider credentials with your own Expo project. On the API, set `EXPO_PUSH_ENABLED=true` and optionally `EXPO_PUSH_ACCESS_TOKEN`. Tap **Bildirishnoma** in the mobile app to request permission and register the device. Tokens are linked to a valid session; revoked/expired sessions are excluded. Generic notifications do not contain message content. No provider credentials or actual notification delivery have been tested yet. See https://docs.expo.dev/push-notifications/push-notifications-setup/.
+
+## Media limitations
+
+JPEG, PNG, MP4 video, M4A/MP3/Ogg audio up to 8 MiB per upload. Media is stored in PostgreSQL for this MVP and the download endpoint verifies membership. Device sharing/opening uses the system share sheet, not a built-in player. Audio recording uses the microphone permission. File signatures and size are validated, but this is not malware scanning, full decoding, transcoding or streaming. Production needs private object storage, upload quotas, scanning and rate controls. Do not enable public production media yet.

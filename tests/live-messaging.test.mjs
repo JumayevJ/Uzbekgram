@@ -133,3 +133,61 @@ test('two users register, discover each other and exchange persisted real-time m
     assert.equal((await api('/api/auth/me', a.cookie)).status, 401);
     await assert.rejects(socket(a.cookie));
   });
+
+test('native bearer session, push registration, authenticated media upload and download', {skip:process.env.UZBEKGRAM_LIVE_TEST!=='1',timeout:35000},async t=>{
+  const unique=randomUUID().replaceAll('-','').slice(0,12);
+  async function native(letter){
+    const username='native_'+letter+'_'+unique;
+    const result=await api('/api/auth/mobile/register',null,'POST',{username,firstName:letter,email:username+'@example.test',password:'Native-test-123456'});
+    assert.equal(result.status,201);
+    assert.equal(result.cookie,undefined);
+    assert.match(result.body.token,/^[0-9a-f]{64}$/);
+    return result.body;
+  }
+  async function bearer(path,token,method='GET',body){
+    return fetch(base+path,{method,headers:{Authorization:'Bearer '+token,...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{})},...(body?{body:body instanceof FormData?body:JSON.stringify(body)}:{})});
+  }
+  const [a,b,c]=await Promise.all(['a','b','c'].map(native));
+  assert.equal((await bearer('/api/auth/me',a.token)).status,200);
+  assert.equal((await bearer('/api/auth/me','fake')).status,401);
+  const direct=await bearer('/api/conversations/direct',a.token,'POST',{userId:b.user.id});
+  assert.equal(direct.status,201);
+  const conv=(await direct.json()).id;
+  const sb=io(base+'/chat',{auth:{token:b.token},transports:['websocket'],forceNew:true,reconnection:false});
+  t.after(()=>sb.disconnect());
+  await eventOnce(sb,'connect');
+  const sent=await sb.timeout(8000).emitWithAck('message:send',{conversationId:conv,clientId:randomUUID(),content:'Native message'});
+  assert.equal(sent.ok,true);
+  assert.equal((await bearer('/api/push/register',b.token,'POST',{token:'invalid'})).status,400);
+  assert.equal((await bearer('/api/push/register',b.token,'POST',{token:'ExpoPushToken[test_'+unique+']'})).status,201);
+  // Tiny PNG fixture; binary equality is checked after a real upload.
+  const data=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF0sAAAAASUVORK5CYII=','base64');
+  function form(bytes=data,type='image/png'){
+    const payload=new FormData();
+    payload.append('clientId',randomUUID());
+    payload.append('file',new Blob([bytes],{type}),'pixel.png');
+    return payload;
+  }
+  const uploadPath='/api/conversations/'+conv+'/media';
+  assert.equal((await bearer(uploadPath,c.token,'POST',form())).status,403);
+  assert.equal((await bearer(uploadPath,a.token,'POST',form(Buffer.from('not png')))).status,400);
+  const mediaEvent=eventOnce(sb,'message:new');
+  const upload=await bearer(uploadPath,a.token,'POST',form());
+  assert.equal(upload.status,201);
+  const msg=await upload.json();
+  assert.equal(msg.attachment.mime,'image/png');
+  assert.equal(msg.attachment.size,data.length);
+  assert.equal(msg.attachment.data,undefined);
+  assert.equal((await mediaEvent).id,msg.id);
+  const download='/api/messages/'+msg.id+'/media';
+  assert.equal((await bearer(download,c.token)).status,403);
+  const downloaded=await bearer(download,b.token);
+  assert.equal(downloaded.status,200);
+  assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()),data);
+  const history=await (await bearer('/api/conversations/'+conv+'/messages',b.token)).json();
+  assert.equal(history.messages.find(m=>m.id===msg.id).attachment.data,undefined);
+  const disconnected=eventOnce(sb,'disconnect');
+  assert.equal((await bearer('/api/auth/logout',b.token,'POST',{})).status,201);
+  await disconnected;
+  assert.equal((await bearer(download,b.token)).status,401);
+});

@@ -34,6 +34,7 @@ model Session {
   revokedAt DateTime?
   createdAt DateTime  @default(now())
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushDevices PushDevice[]
   @@index([userId])
 }
 
@@ -71,6 +72,7 @@ model Message {
   replies        Message[]         @relation("MessageReplies")
   conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User              @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  attachment     MessageAttachment?
   reactions      MessageReaction[]
   receipts       MessageReceipt[]
   @@unique([conversationId, senderId, clientId])
@@ -97,4 +99,19 @@ model MessageReaction {
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@id([messageId, userId])
   @@index([userId])
+}
+
+model MessageAttachment {
+  messageId String @id @db.Uuid
+  mime      String
+  size      Int
+  data      Bytes
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+model PushDevice {
+  token     String @id
+  sessionId String @db.Uuid
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  @@index([sessionId])
 }

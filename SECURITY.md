@@ -25,14 +25,15 @@ This is a development-stage messaging MVP. **Do not deploy publicly without an i
 - No cross-instance WebSocket event delivery guarantee or distributed presence.
 - Logout disconnects matching socket sessions on the same API instance; multi-instance revocation is not implemented. Expiring sockets are disconnected locally.
 - Basic in-memory login/register throttling exists; distributed brute-force protection, content-abuse, spam, anomaly, and moderation monitoring are not implemented.
-- No attachment scanning because attachment upload is not yet implemented.
+- Media uploads have signature and size checks, but no malware scanning, upload quotas or full file validation; use only in controlled environments. PostgreSQL media storage is not appropriate for large-scale or public deployments.
+- Native bearer login uses server-side hashed sessions; the app stores credentials in OS-backed SecureStore. Push tokens are session-bound; actual push delivery and device-level security have not been audited.
 - TLS, reverse proxy, secret rotation, backups and disaster recovery need a production deployment design.
 - No external penetration test or load test performed.
 - The Docker Compose development database password is unsuitable for deployment.
 
 ## Required deployment changes
 
-- Use HTTPS and set a correct trusted `WEB_ORIGIN`.
+- Use HTTPS and set a correct trusted `WEB_ORIGIN`. Native release clients require HTTPS.
 - Set a strong unique `POSTGRES_PASSWORD` and protect environment variables.
 - Deploy behind a hardened reverse proxy; never expose database directly.
 - Configure persistent encrypted backups, application monitoring and alerts.

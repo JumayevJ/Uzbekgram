@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Uzbekgram",
+    "slug": "uzbekgram",
+    "version": "0.4.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "uz.uzbekgram.mobile",
+      "usesCleartextTraffic": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "allowBackup": false
+    },
+    "ios": {
+      "bundleIdentifier": "uz.uzbekgram.mobile",
+      "supportsTablet": true
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-audio",
+      "expo-audio",
+      "expo-notifications"
+    ]
+  }
+}

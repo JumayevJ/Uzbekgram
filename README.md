@@ -2,7 +2,7 @@
 
 An original Telegram-inspired web messaging platform built with **Next.js, NestJS, Socket.IO, PostgreSQL and Prisma**. This repository contains **source code for an MVP**, not a production-certified service.
 
-## Included today (v0.3)
+## Included today (v0.4)
 
 - Email + password account registration, login, logout and persistent opaque-cookie sessions
 - Argon2id password hashing; private server-side session token hashes
@@ -19,6 +19,10 @@ An original Telegram-inspired web messaging platform built with **Next.js, NestJ
 - Case-insensitive literal message search within the selected private conversation (up to 50 recent matches)
 - Socket authentication before connection, logout disconnection, receipt consistency
 - PostgreSQL migrations, dependency lockfile, local Docker Compose, API/WebSocket and browser tests, CI workflow
+
+## Native mobile app
+
+See [mobile/README.md](mobile/README.md). Expo React Native Android/iOS source with native bearer sessions, real-time text, file picker, voice recording, and optional push configuration. Android APK workflow is configured; a successful test APK and physical device tests are pending. The app needs an accessible HTTPS Uzbekgram server. No public deployment is included.
 
 ## Requirements
 
