@@ -7,3 +7,10 @@ dist
 *.log
 coverage
 *.zip
+
+**/node_modules
+**/.next
+**/dist
+mobile/
+.env.*
+**/.env*

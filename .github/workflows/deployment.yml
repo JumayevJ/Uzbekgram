@@ -1,0 +1,33 @@
+name: Uzbekgram beta container
+on:
+  push:
+    branches: [main]
+    paths: ['deploy/**', 'render.yaml', 'apps/**', 'tests/beta.test.mjs', '.dockerignore', '.github/workflows/deployment.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: docker build -f deploy/Dockerfile -t uzbekgram-beta:ci .
+      - name: Start isolated Postgres and beta container
+        run: |
+          docker network create uzbekgram-ci
+          docker run -d --name uzbekgram-ci-db --network uzbekgram-ci -e POSTGRES_PASSWORD=ci-only-password -e POSTGRES_DB=uzbekgram postgres:16-alpine
+          for i in $(seq 1 30); do docker exec uzbekgram-ci-db pg_isready -U postgres && break; sleep 2; done
+          docker run -d --name uzbekgram-beta --network uzbekgram-ci -p 127.0.0.1:10000:10000 -e DATABASE_URL=postgresql://postgres:ci-only-password@uzbekgram-ci-db:5432/uzbekgram -e WEB_ORIGIN=https://beta.example.test -e BETA_INVITE_CODE=ci-only-invite-1234567890-abcdefgh uzbekgram-beta:ci
+          for i in $(seq 1 45); do curl -fsS http://localhost:10000/api/ready && break; sleep 2; done
+          curl -fsS http://localhost:10000/api/ready
+          curl -fsS http://localhost:10000/login >/dev/null
+      - name: Test same-origin API, beta invitation, secure cookie and WebSocket
+        run: UZBEKGRAM_API_URL=http://localhost:10000 UZBEKGRAM_BETA_CODE=ci-only-invite-1234567890-abcdefgh UZBEKGRAM_EXPECT_SECURE=1 node --test tests/beta.test.mjs
+      - name: Logs on failure
+        if: failure()
+        run: docker logs uzbekgram-beta || true

@@ -46,6 +46,7 @@ function Messenger() {
   const [loading,setLoading]=useState(true);
   const [server,setServer]=useState(process.env.EXPO_PUBLIC_API_URL||'');
   const [register,setRegister]=useState(false);
+  const [inviteCode,setInviteCode]=useState('');
   const [identity,setIdentity]=useState('');
   const [password,setPassword]=useState('');
   const [firstName,setFirstName]=useState('');
@@ -91,10 +92,10 @@ function Messenger() {
     setBusy(true);setNotice('');
     try{
       const url=serverUrl(server);
-      const data=await request<{token:string;user:User}>(url,'/api/auth/mobile/'+(register?'register':'login'),undefined,register?{username:identity,email,firstName,password}:{identity,password});
+      const data=await request<{token:string;user:User}>(url,'/api/auth/mobile/'+(register?'register':'login'),undefined,register?{username:identity,email,firstName,password,inviteCode}:{identity,password});
       const s={server:url,token:data.token,user:data.user};
       await SecureStore.setItemAsync(SESSION_KEY,JSON.stringify(s));
-      setPassword('');setSession(s);
+      setPassword('');setInviteCode('');setSession(s);
     }catch(e){setNotice(errorText(e));}finally{setBusy(false);}
   };
   const refresh=useCallback(async(s:Session)=>{
@@ -248,7 +249,7 @@ function Messenger() {
   return <SafeAreaView style={{flex:1,backgroundColor:c.bg}}><StatusBar barStyle={dark?'light-content':'dark-content'}/>
     {loading?<ActivityIndicator style={{flex:1}} color={c.accent}/>:!session?<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.auth}>
       <Text style={[styles.brand,{color:c.accent}]}>uzbekgram.</Text><Text style={[styles.title,{color:c.text}]}>{register?'Hisob yaratish':'Xush kelibsiz'}</Text>
-      {input('HTTPS server manzili',server,setServer)}{register&&input('Ism',firstName,setFirstName)}{register&&input('Elektron pochta',email,setEmail)}{input(register?'Username':'Username yoki email',identity,setIdentity)}{input('Parol',password,setPassword,true)}
+      {input('HTTPS server manzili',server,setServer)}{register&&input('Ism',firstName,setFirstName)}{register&&input('Elektron pochta',email,setEmail)}{input(register?'Username':'Username yoki email',identity,setIdentity)}{input('Parol',password,setPassword,true)}{register&&input('Beta taklif kodi (kerak bo‘lsa)',inviteCode,setInviteCode,true)}
       {button(busy?'Kuting…':register?'Ro‘yxatdan o‘tish':'Kirish',()=>void auth(),busy)}
       <Pressable onPress={()=>{setRegister(v=>!v);setNotice('');}}><Text style={{color:c.accent,textAlign:'center',padding:10}}>{register?'Hisobingiz bormi? Kirish':'Yangi hisob yaratish'}</Text></Pressable>
     </ScrollView>:!active?<>{header('Uzbekgram',connected?'Ulangan':'Qayta ulanmoqda…')}

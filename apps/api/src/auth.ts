@@ -1,10 +1,10 @@
 import {
   BadRequestException, Body, CanActivate, Controller, ExecutionContext,
-  Get, Injectable, Post, Req, Res, UnauthorizedException, UseGuards,
+  Get, Injectable, Post, Req, Res, UnauthorizedException, ForbiddenException, UseGuards,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { EventEmitter } from 'node:events';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as argon2 from 'argon2';
 import { PrismaService } from './prisma';
 
@@ -27,6 +27,13 @@ export class AuthService {
 
   async register(input: any): Promise<PublicUser> {
     if (!input || typeof input !== 'object') throw new BadRequestException('Invalid request');
+    const invite = process.env.BETA_INVITE_CODE;
+    if (invite) {
+      const supplied = typeof input.inviteCode === 'string' && input.inviteCode.length <= 256 ? input.inviteCode : '';
+      if (!timingSafeEqual(Buffer.from(hashToken(invite)), Buffer.from(hashToken(supplied)))) {
+        throw new ForbiddenException('Beta invitation code required');
+      }
+    }
     const email = String(input.email ?? '').trim().toLowerCase();
     const username = String(input.username ?? '').trim().toLowerCase();
     const firstName = String(input.firstName ?? '').trim();

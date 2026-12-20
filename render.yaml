@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: uzbekgram-beta
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/ready
+    autoDeployTrigger: off
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: BETA_INVITE_CODE
+        sync: false
+      - key: EXPO_PUSH_ENABLED
+        value: "false"

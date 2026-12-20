@@ -32,7 +32,7 @@ async function bootstrap() {
     next();
   });
   const port = Number(process.env.PORT ?? 4000);
-  await app.listen(port, '0.0.0.0');
+  await app.listen(port, process.env.API_HOST ?? '0.0.0.0');
   console.log(`Uzbekgram API listening on ${port}`);
 }
 bootstrap().catch(error => { console.error('Startup failed:', error?.message ?? 'Unknown error'); process.exit(1); });

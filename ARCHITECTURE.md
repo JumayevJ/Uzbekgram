@@ -40,6 +40,9 @@ The additive reply migration references another message. The service checks same
 
 Native HTTP uses a bearer token, and Socket.IO sends it during authenticated handshake. The same session expiry and logout revocation apply. Media uses a guarded multipart endpoint; metadata is included with message history but bytes are only returned by a membership-checked attachment endpoint. Upload commits before the message event is emitted. Explicitly configured Expo push registration is session-bound; provider delivery is best effort, with generic message-free content. No durable push outbox or receipt processing is implemented.
 
+## Closed beta hosting
+A single Render Docker process group uses Caddy to forward `/api/*` and `/socket.io/*` to the API and other paths to Next.js. The public HTTPS origin is shared by browser and native clients. Both node listeners bind loopback only. Neon holds all persistent data; the Docker service has no persistent local disk. Startup applies migrations and requires a beta invitation secret; readiness checks database availability.
+
 ## Next architecture milestones
 
 - Persistent and rate-limited HTTP auth attempt tracking

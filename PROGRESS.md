@@ -1,4 +1,4 @@
-# Uzbekgram — milestone 4 (2026-12-20)
+# Uzbekgram — milestone 5 (2026-12-20)
 
 ## Implemented and verified on temporary PostgreSQL 16.16
 - Original authentication, user discovery, private conversations, message send and persistence.
@@ -23,12 +23,21 @@
 - Expo React Native Android/iOS app: register/login with bearer sessions stored in SecureStore, user search, conversations, real-time text, history, receipts, reactions and dark/light theme.
 - Private media uploads (JPEG/PNG/MP4/M4A/MP3/Ogg, 8 MiB) persist bytes in PostgreSQL; membership-checked download; metadata-only history; deletion removes attachment. Mobile picker, microphone recording, and OS share sheet UI.
 - Push registration bound to active mobile sessions; opt-in Expo push sender with generic payload. External provider disabled by default; Firebase/APNs and device delivery unverified.
-- Android and iOS JS bundles and mobile TypeScript checks passed; real native devices and iOS signing not verified. Android APK workflow configured; output pending GitHub Actions.
+- Android and iOS JS bundles and mobile TypeScript checks passed; real native devices and iOS signing not verified. Android APK workflow succeeded; artifact available (run 50643306778, artifact 17373432063). GitHub standard CI also passed for milestone 4.
 - API and Web production builds passed, all five additive/initial migrations applied, 3 structure checks and 2 real API/socket tests passed, desktop/mobile Chromium regression passed. Native bearer auth, unauthorized media access, invalid signatures, real binary persistence/download and push token registration tested.
 - No public API deployment; requires configured HTTPS server. Native mobile app not yet tested on physical devices.
 
+## Milestone 5 — hosted closed beta preparation
+- Added a single-origin Docker deployment with a Caddy reverse proxy for Next.js, API and Socket.IO, internal loopback listeners, startup migration and HTTPS/invite preflight.
+- Added Render Free Blueprint and Neon database instructions. No third-party credentials are committed and automatic deployment is disabled.
+- Optional server-side beta invite check for both registration endpoints; mandatory when running the deployment entrypoint. Web and mobile registration UI accepts invitation codes.
+- Database readiness endpoint and dedicated container CI with web-cookie/native bearer messaging.
+- Existing APK v0.4 artifact verified; updated invite-capable Android build will be triggered on push.
+- API/web build, three structure checks and native TypeScript passed. Local closed-beta test passed (invite denial, secure cookie, native-to-web persistent messaging), all five migrations applied; both API/socket tests and Chromium regression passed. Docker build and actual remote deployment pending.
+- Render + Neon account connections required. No hosted service or database provisioned yet.
+
 ## Repository status
-- GitHub target: JumayevJ/Uzbekgram. Verified v0.2 main commit: 8d642ae131e0845f69b9a0b8cc5bf9a3ed6e2081. Verified v0.3 main commit: 7f1a8aa8afab60a0d4d0139c205e14ca72547cf1. Milestone 4 prepared for non-force update.
+- GitHub target: JumayevJ/Uzbekgram. Verified v0.2 main commit: 8d642ae131e0845f69b9a0b8cc5bf9a3ed6e2081. Verified v0.3 main commit: 7f1a8aa8afab60a0d4d0139c205e14ca72547cf1. Verified v0.4 main commit: 73d6cadf441b574355542d149cee39067779fea4. Milestone 5 prepared for non-force update.
 
 ## Limitations
 - Docker engine unavailable in this workspace; used local temporary PostgreSQL instead, so Docker Compose itself remains untested.

@@ -1,0 +1,37 @@
+# Uzbekgram closed beta — Render + Neon
+
+This deployment is for trusted test accounts only. It is not a production release. Do not publish credentials, invite codes, real personal messages or third-party media in this beta.
+
+## 1. Provision a free PostgreSQL database
+
+Create a dedicated Neon project on the **Free** plan. Use an empty project for Uzbekgram beta; never point the migration step at a database containing unrelated production data. In connection details copy the direct (not pooled) PostgreSQL URL with TLS enabled (`sslmode=require` or stronger). The actual URL is secret; store it only in your Render environment, never in Git, screenshots, logs, or the APK.
+
+## 2. Render Blueprint
+
+In [Render](https://dashboard.render.com/), connect the GitHub repo `JumayevJ/Uzbekgram`, select **New → Blueprint**, choose the `main` branch. The root `render.yaml` requests a single free Docker web service. Review the plan before creating; do not enable paid resources.
+
+Supply these environment secrets during Blueprint creation:
+
+- `DATABASE_URL`: secret Neon direct PostgreSQL connection string.
+- `BETA_INVITE_CODE`: generate a long random secret (at least 32 characters), for example locally with `openssl rand -hex 24`; share only with trusted test participants.
+- `EXPO_PUSH_ENABLED`: defaults to `false`. No push provider sends during the beta.
+
+The startup script requires HTTPS (uses Render's external URL automatically), a long invitation code, and the DB connection string. It runs only additive Prisma migrations, then launches the API, web and Caddy proxy; automatic deploys are disabled so future changes are reviewed before deploying.
+
+## 3. Verify
+
+After the service reports healthy, its URL is the **one URL** for web, API, and mobile:
+
+- Open the Render service URL in a browser, then `/api/ready` (returns `{"ok":true}` when the database check succeeds).
+- Register two trusted test accounts with the beta invitation code.
+- Install the Android APK from [GitHub Actions](https://github.com/JumayevJ/Uzbekgram/actions), enter the Render HTTPS origin without a path, and sign in. An earlier v0.4 APK can log in to accounts registered on the web; the updated APK supports registration with the invite.
+- Send messages between two different devices. Check replies, reactions, restart persistence, media download authorization and logout.
+- Never share the invitation code publicly. If leaked, rotate it immediately.
+
+## Design and limits
+
+Caddy routes REST and Socket.IO to the internal Nest process and other routes to the Next server. Both bind only loopback. Web builds use relative API URLs; native clients use exactly the same HTTPS origin. This avoids cross-origin cookie problems and preserves WebSocket support. Render handles HTTPS termination. PostgreSQL remains external to the ephemeral service filesystem.
+
+Free plans have quotas, cold starts and service restarts. Do not use this closed beta for production or sensitive messages. See [Render free service limits](https://render.com/docs/free) and [Neon plans](https://neon.com/docs/introduction/plans). Render free PostgreSQL expires, so this blueprint deliberately does not create a Render database. Monitor Neon limits and back up test data before changing infrastructure.
+
+Docker runtime CI is defined in `.github/workflows/deployment.yml`. The workflow builds the actual deployment container and runs an isolated PostgreSQL + beta invitation + secure-cookie + WebSocket scenario. Until the workflow succeeds and remote smoke tests run, neither Docker startup nor hosting should be described as verified.

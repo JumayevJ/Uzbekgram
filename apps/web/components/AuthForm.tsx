@@ -10,7 +10,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ firstName: '', lastName: '', username: '', email: '', identity: '', password: '' });
+  const [form, setForm] = useState({ firstName: '', lastName: '', username: '', email: '', identity: '', password: '', inviteCode: '' });
   const register = mode === 'register';
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -18,7 +18,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     try {
       await api(`/api/auth/${register ? 'register' : 'login'}`, {
         method: 'POST', body: JSON.stringify(register
-          ? { firstName: form.firstName, lastName: form.lastName, username: form.username, email: form.email, password: form.password }
+          ? { firstName: form.firstName, lastName: form.lastName, username: form.username, email: form.email, password: form.password, inviteCode: form.inviteCode }
           : { identity: form.identity, password: form.password }),
       });
       router.replace('/chat'); router.refresh();
@@ -44,6 +44,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         {register && <>{field('username', 'Username', 'text', 'javohir08')}{field('email', 'Elektron pochta', 'email', 'example@email.com')}</>}
         {!register && field('identity', 'Email yoki username', 'text', 'Username / Email')}
         {field('password', 'Parol', 'password', 'Kamida 8 ta belgi')}
+        {register && field('inviteCode', 'Beta taklif kodi (kerak bo‘lsa)', 'password', 'Taklif kodi', false)}
         {error && <div role="alert" className="form-error">{error}</div>}
         <button className="button-primary full-width" disabled={busy} type="submit">{busy ? 'Tekshirilmoqda...' : register ? 'Hisob yaratish' : 'Kirish'} <ArrowRight size={17} /></button>
       </form>

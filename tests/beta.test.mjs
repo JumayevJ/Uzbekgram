@@ -1,0 +1,36 @@
+// Run against an isolated test deployment with BETA_INVITE_CODE enabled.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {randomUUID} from 'node:crypto';
+import {io} from 'socket.io-client';
+const base=process.env.UZBEKGRAM_API_URL||'http://localhost:4000';
+const inviteCode=process.env.UZBEKGRAM_BETA_CODE;
+const post=(path,data,headers={})=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
+test('beta invites protect both registration paths; native and web sessions exchange persistent messages',{skip:!inviteCode,timeout:30000},async t=>{
+  assert.equal((await fetch(base+'/api/ready')).status,200);
+  const unique=randomUUID().replaceAll('-','').slice(0,10);
+  const account=letter=>({username:'beta_'+letter+'_'+unique,email:letter+'_'+unique+'@example.test',firstName:letter,password:'Test-beta-strong-pass'});
+  assert.equal((await post('/api/auth/register',account('a'))).status,403);
+  assert.equal((await post('/api/auth/mobile/register',{...account('b'),inviteCode:'wrong'})).status,403);
+  const a=await post('/api/auth/register',{...account('a'),inviteCode});
+  assert.equal(a.status,201);
+  const cookie=a.headers.get('set-cookie')?.split(';')[0];
+  assert.ok(cookie);
+  if(process.env.UZBEKGRAM_EXPECT_SECURE==='1')assert.match(a.headers.get('set-cookie'),/; Secure/i);
+  const web=(await a.json()).user;
+  const b=await post('/api/auth/mobile/register',{...account('b'),inviteCode});
+  assert.equal(b.status,201);
+  const {user,token}=await b.json();
+  const direct=await post('/api/conversations/direct',{userId:user.id},{Cookie:cookie});
+  assert.equal(direct.status,201);
+  const {id}=await direct.json();
+  const socket=io(base+'/chat',{auth:{token},transports:['websocket'],forceNew:true,reconnection:false});
+  t.after(()=>socket.disconnect());
+  await new Promise((resolve,reject)=>{socket.once('connect',resolve);socket.once('connect_error',reject);setTimeout(()=>reject(new Error('Socket timeout')),8000).unref();});
+  const result=await socket.timeout(8000).emitWithAck('message:send',{conversationId:id,clientId:randomUUID(),content:'beta check'});
+  assert.equal(result.ok,true);
+  const history=await fetch(base+'/api/conversations/'+id+'/messages',{headers:{Cookie:cookie}});
+  assert.equal(history.status,200);
+  assert.equal((await history.json()).messages.at(-1).content,'beta check');
+  assert.notEqual(web.id,user.id);
+});

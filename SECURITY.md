@@ -26,6 +26,7 @@ This is a development-stage messaging MVP. **Do not deploy publicly without an i
 - Logout disconnects matching socket sessions on the same API instance; multi-instance revocation is not implemented. Expiring sockets are disconnected locally.
 - Basic in-memory login/register throttling exists; distributed brute-force protection, content-abuse, spam, anomaly, and moderation monitoring are not implemented.
 - Media uploads have signature and size checks, but no malware scanning, upload quotas or full file validation; use only in controlled environments. PostgreSQL media storage is not appropriate for large-scale or public deployments.
+- Closed beta deployment refuses startup without HTTPS origin and a long invitation secret; registration checks the secret in both web and mobile paths. This does not replace verified identity or a production assessment.
 - Native bearer login uses server-side hashed sessions; the app stores credentials in OS-backed SecureStore. Push tokens are session-bound; actual push delivery and device-level security have not been audited.
 - TLS, reverse proxy, secret rotation, backups and disaster recovery need a production deployment design.
 - No external penetration test or load test performed.
