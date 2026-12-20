@@ -33,11 +33,11 @@
 - Optional server-side beta invite check for both registration endpoints; mandatory when running the deployment entrypoint. Web and mobile registration UI accepts invitation codes.
 - Database readiness endpoint and dedicated container CI with web-cookie/native bearer messaging.
 - Existing APK v0.4 artifact verified; updated invite-capable Android build will be triggered on push.
-- API/web build, three structure checks and native TypeScript passed. Local closed-beta test passed (invite denial, secure cookie, native-to-web persistent messaging), all five migrations applied; both API/socket tests and Chromium regression passed. Docker build and actual remote deployment pending.
-- Render + Neon account connections required. No hosted service or database provisioned yet.
+- API/web build, three structure checks and native TypeScript passed. Local closed-beta test passed (invite denial, secure cookie, native-to-web persistent messaging), all five migrations applied; both API/socket tests and Chromium regression passed. Docker container CI passed (run 50644311646) including full container build, fresh PostgreSQL migration and proxy-based secure-cookie/native messaging. Actual Render deployment pending.
+- Neon Free project `uzbekgram-beta` provisioned in Frankfurt, PostgreSQL 16.16, empty `uzbekgram` database; read-only connectivity verified. Render account connection required; no hosted web service provisioned yet. Migrations will apply via the deployment entrypoint.
 
 ## Repository status
-- GitHub target: JumayevJ/Uzbekgram. Verified v0.2 main commit: 8d642ae131e0845f69b9a0b8cc5bf9a3ed6e2081. Verified v0.3 main commit: 7f1a8aa8afab60a0d4d0139c205e14ca72547cf1. Verified v0.4 main commit: 73d6cadf441b574355542d149cee39067779fea4. Milestone 5 prepared for non-force update.
+- GitHub target: JumayevJ/Uzbekgram. Verified v0.2 main commit: 8d642ae131e0845f69b9a0b8cc5bf9a3ed6e2081. Verified v0.3 main commit: 7f1a8aa8afab60a0d4d0139c205e14ca72547cf1. Verified v0.4 main commit: 73d6cadf441b574355542d149cee39067779fea4. Verified v0.5 main commit: de4aa03a27e3c7b31d31374a627beefdff2bb9b2. Region/pooling follow-up prepared.
 
 ## Limitations
 - Docker engine unavailable in this workspace; used local temporary PostgreSQL instead, so Docker Compose itself remains untested.

@@ -3,12 +3,15 @@ services:
     name: uzbekgram-beta
     runtime: docker
     plan: free
+    region: frankfurt
     dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
     healthCheckPath: /api/ready
     autoDeployTrigger: off
     envVars:
       - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
         sync: false
       - key: BETA_INVITE_CODE
         sync: false

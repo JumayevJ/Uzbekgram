@@ -10,7 +10,7 @@ fi
 # The public proxy is the only listener exposed to external traffic.
 export API_HOST=127.0.0.1
 export PORT="${PORT:-10000}"
-npm run db:deploy
+DATABASE_URL="${DATABASE_URL_UNPOOLED:-$DATABASE_URL}" npm run db:deploy
 pids=()
 cleanup(){ if [ "${#pids[@]}" -gt 0 ]; then kill "${pids[@]}" 2>/dev/null || true; wait "${pids[@]}" 2>/dev/null || true; fi; }
 trap cleanup EXIT

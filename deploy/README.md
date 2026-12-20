@@ -4,15 +4,16 @@ This deployment is for trusted test accounts only. It is not a production releas
 
 ## 1. Provision a free PostgreSQL database
 
-Create a dedicated Neon project on the **Free** plan. Use an empty project for Uzbekgram beta; never point the migration step at a database containing unrelated production data. In connection details copy the direct (not pooled) PostgreSQL URL with TLS enabled (`sslmode=require` or stronger). The actual URL is secret; store it only in your Render environment, never in Git, screenshots, logs, or the APK.
+The dedicated Neon project `uzbekgram-beta` has been created on the **Free** plan in Frankfurt (PostgreSQL 16, branch `beta`, database `uzbekgram`). Use an empty project for Uzbekgram beta; never point the migration step at a database containing unrelated production data. In connection details copy both the pooled app URL and the direct (not pooled) migration PostgreSQL URL with TLS enabled (`sslmode=require` or stronger). The actual URL is secret; store it only in your Render environment, never in Git, screenshots, logs, or the APK.
 
 ## 2. Render Blueprint
 
-In [Render](https://dashboard.render.com/), connect the GitHub repo `JumayevJ/Uzbekgram`, select **New → Blueprint**, choose the `main` branch. The root `render.yaml` requests a single free Docker web service. Review the plan before creating; do not enable paid resources.
+In [Render](https://dashboard.render.com/), connect the GitHub repo `JumayevJ/Uzbekgram`, select **New → Blueprint**, choose the `main` branch (Frankfurt region). The root `render.yaml` requests a single free Docker web service. Review the plan before creating; do not enable paid resources.
 
 Supply these environment secrets during Blueprint creation:
 
-- `DATABASE_URL`: secret Neon direct PostgreSQL connection string.
+- `DATABASE_URL`: secret Neon pooled PostgreSQL connection string for application traffic.
+- `DATABASE_URL_UNPOOLED`: secret direct PostgreSQL connection string for Prisma migrations.
 - `BETA_INVITE_CODE`: generate a long random secret (at least 32 characters), for example locally with `openssl rand -hex 24`; share only with trusted test participants.
 - `EXPO_PUSH_ENABLED`: defaults to `false`. No push provider sends during the beta.
 
@@ -34,4 +35,4 @@ Caddy routes REST and Socket.IO to the internal Nest process and other routes to
 
 Free plans have quotas, cold starts and service restarts. Do not use this closed beta for production or sensitive messages. See [Render free service limits](https://render.com/docs/free) and [Neon plans](https://neon.com/docs/introduction/plans). Render free PostgreSQL expires, so this blueprint deliberately does not create a Render database. Monitor Neon limits and back up test data before changing infrastructure.
 
-Docker runtime CI is defined in `.github/workflows/deployment.yml`. The workflow builds the actual deployment container and runs an isolated PostgreSQL + beta invitation + secure-cookie + WebSocket scenario. Until the workflow succeeds and remote smoke tests run, neither Docker startup nor hosting should be described as verified.
+Docker runtime CI is defined in `.github/workflows/deployment.yml`. The workflow builds the actual deployment container and runs an isolated PostgreSQL + beta invitation + secure-cookie + WebSocket scenario. The initial container workflow passed; real Render hosting and remote device smoke tests remain pending.
