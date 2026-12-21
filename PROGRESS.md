@@ -4,6 +4,7 @@
 
 - Added the Uzbekgram chat mark to the mobile sign-in and registration screens and the Expo app icon. Android uses separate adaptive and themed layers from `mobile/assets`.
 - Android type checking, Expo prebuild, launcher resources, and the Android JS export with the logo asset passed locally.
+- GitHub CI passed and the APK workflow uploaded the [branded Android APK](https://github.com/JumayevJ/Uzbekgram/actions/runs/50760328223/artifacts/17420302603).
 
 ## Google authentication and Android HTTPS
 
