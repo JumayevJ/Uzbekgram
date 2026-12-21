@@ -2,13 +2,13 @@
 
 ## Email-code rollout
 
-The upcoming web and Android builds use a six-digit email code for sign-in and registration. Before deploying these builds, register and verify a sender in Brevo, then configure `BREVO_API_KEY`, `BREVO_FROM_EMAIL` and `EMAIL_OTP_SECRET` on the existing Render service. Generate the OTP secret locally with `openssl rand -hex 32`, and keep it in Render. Use a verified sender allowed by your Brevo account. Brevo receives OTP delivery requests over HTTPS, so this needs no paid Render instance. The optional `EMAIL_OTP_DAILY_LIMIT` defaults to 100 messages. Codes expire in five minutes. The API enforces resend and attempt limits.
+The web and Android builds use a six-digit email code for sign-in and registration. To configure a new environment, verify a Brevo sender and add `BREVO_API_KEY`, `BREVO_FROM_EMAIL` and `EMAIL_OTP_SECRET` in Render. Restrict the Brevo key to the Transactional email resource. Generate the OTP secret locally with `openssl rand -hex 32` and keep it in Render. Brevo accepts OTP delivery requests over HTTPS on the Free plan. The optional `EMAIL_OTP_DAILY_LIMIT` defaults to 100 messages. Codes expire in five minutes. The API enforces resend and attempt limits.
 
 Once those settings are in place, set `EMAIL_OTP_ONLY=1` and deploy the matching code. In this mode the startup script does not require a beta invite, and the legacy password, Google and invitation endpoints cannot issue sessions. Confirm actual delivery to a test inbox and verify the code on the site before releasing the matching APK. A user who verifies the email already on an account keeps the same profile and chat history. First-time email verification revokes that account's previous sessions, including active sockets. An older Android build must be updated before it can sign in again.
 
 See [Brevo sender setup](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email) and [transactional email API](https://developers.brevo.com/reference/send-transac-email).
 
-## Previous deployment procedure
+## Render and Neon configuration
 
 This deployment is for trusted test accounts only. It is not a production release. Do not publish credentials, invite codes, real personal messages or third-party media in this beta.
 
@@ -26,20 +26,19 @@ Supply these environment secrets during Blueprint creation:
 
 - `DATABASE_URL`: secret Neon pooled PostgreSQL connection string for application traffic.
 - `DATABASE_URL_UNPOOLED`: secret direct PostgreSQL connection string for Prisma migrations.
-- `BETA_INVITE_CODE`: generate a long random secret (at least 32 characters), for example locally with `openssl rand -hex 24`; share only with trusted test participants.
+- `BETA_INVITE_CODE`: required for legacy deployments. Email-only deployments use the Brevo and OTP settings above.
 - `EXPO_PUSH_ENABLED`: defaults to `false`. No push provider sends during the beta.
 
-The startup script requires HTTPS (uses Render's external URL automatically), a long invitation code, and the DB connection string. It runs only additive Prisma migrations, then launches the API, web and Caddy proxy; automatic deploys are disabled so future changes are reviewed before deploying.
+The startup script requires HTTPS, the DB connection string, and the settings for the chosen authentication mode. It uses Render's external URL, runs the versioned Prisma migrations and starts the API, web and Caddy proxy. Deployments are started manually.
 
 ## 3. Verify
 
 After the service reports healthy, its URL is the **one URL** for web, API, and mobile:
 
 - Open the Render service URL in a browser, then `/api/ready` (returns `{"ok":true}` when the database check succeeds).
-- Register two trusted test accounts with the beta invitation code.
-- Install the Android APK from [GitHub Actions](https://github.com/JumayevJ/Uzbekgram/actions/workflows/mobile.yml). The updated beta APK preloads the Render HTTPS origin and accepts the invite code when creating an account.
+- Request a six-digit code for an authorized test inbox and confirm that the email arrives.
+- Install the Android APK from [GitHub Actions](https://github.com/JumayevJ/Uzbekgram/actions/workflows/mobile.yml). The email-code APK preloads the Render HTTPS origin. Use a verified email to sign in.
 - Send messages between two different devices. Check replies, reactions, restart persistence, media download authorization and logout.
-- Never share the invitation code publicly. If leaked, rotate it immediately.
 
 ## Design and limits
 
