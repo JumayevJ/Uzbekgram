@@ -10,6 +10,8 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      EXPO_PUBLIC_API_URL: https://uzbekgram-beta.onrender.com
     defaults:
       run:
         working-directory: mobile
@@ -34,6 +36,8 @@ jobs:
           ./gradlew assembleRelease --no-daemon
           mkdir -p ../artifacts
           cp app/build/outputs/apk/release/app-release.apk ../artifacts/Uzbekgram.apk
+          unzip -p ../artifacts/Uzbekgram.apk assets/index.android.bundle > "$RUNNER_TEMP/uzbekgram.android.bundle"
+          grep -aFq -- "$EXPO_PUBLIC_API_URL" "$RUNNER_TEMP/uzbekgram.android.bundle"
           sha256sum ../artifacts/Uzbekgram.apk
       - uses: actions/upload-artifact@v4
         with:

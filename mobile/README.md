@@ -4,7 +4,7 @@ This Expo React Native application uses the same API and PostgreSQL data as the 
 
 ## Android test APK
 
-Open the repository's Actions tab → **Uzbekgram Android APK** → select a successful run → **Artifacts → Uzbekgram-Android**. Extract the ZIP to obtain `Uzbekgram.apk`. The CI artifact is a test build with a development signing key, not a Play Store release. The APK requires an accessible HTTPS Uzbekgram API server. The app asks for its origin (for example, `https://api.example.com`); never provide a third-party server you do not trust. No live backend is deployed by this repository.
+Open the repository's Actions tab → **Uzbekgram Android APK** → select a successful run → **Artifacts → Uzbekgram-Android**. Extract the ZIP to obtain `Uzbekgram.apk`. The CI artifact uses a development signing key for closed beta testing. New installs start with `https://uzbekgram-beta.onrender.com` filled in. The origin remains editable for other trusted HTTPS environments. Existing sessions keep the origin they were created with. The workflow checks that the configured origin is present in the bundled app before uploading the APK.
 
 ## Local development
 
