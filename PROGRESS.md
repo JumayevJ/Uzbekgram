@@ -4,7 +4,8 @@
 
 - The Android interface has a shared light and dark palette, a six-cell email code field with paste support, an unread filter, labeled navigation, conversation timestamps, and a profile sheet. Theme selection is stored on the device.
 - The chat interface shows date separators and delivery/read status. Reply, edit, delete, reactions, files and voice recording remain available through labeled controls.
-- TypeScript, the Android Expo bundle, and the project structure checks passed. At 320 px and 390 px, the browser preview exercised OTP resend and paste, unread filtering, people search, reply/send, profile editing and dark mode. It used simulated native modules and API responses. A physical Android device test remains pending.
+- TypeScript, the Android Expo bundle, the project structure checks and the API/Web production builds passed. At 320 px and 390 px, the browser preview exercised OTP resend and paste, unread filtering, people search, reply/send, profile editing and dark mode. It used simulated native modules and API responses. A physical Android device test remains pending.
+- The [Android APK workflow](https://github.com/JumayevJ/Uzbekgram/actions/runs/50776949700) passed for `1ccf525`. GitHub uploaded [Uzbekgram-Android 0.5.0](https://github.com/JumayevJ/Uzbekgram/actions/runs/50776949700/artifacts/17427439657), with the preconfigured Render HTTPS origin. The Actions artifact is retained for 14 days.
 
 ## Email sign-in and Android interface
 
