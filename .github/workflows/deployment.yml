@@ -22,7 +22,7 @@ jobs:
           docker network create uzbekgram-ci
           docker run -d --name uzbekgram-ci-db --network uzbekgram-ci -e POSTGRES_PASSWORD=ci-only-password -e POSTGRES_DB=uzbekgram postgres:16-alpine
           for i in $(seq 1 30); do docker exec uzbekgram-ci-db pg_isready -U postgres && break; sleep 2; done
-          docker run -d --name uzbekgram-beta --network uzbekgram-ci -p 127.0.0.1:10000:10000 -e DATABASE_URL=postgresql://postgres:ci-only-password@uzbekgram-ci-db:5432/uzbekgram -e WEB_ORIGIN=https://beta.example.test -e BETA_INVITE_CODE=ci-only-invite-1234567890-abcdefgh uzbekgram-beta:ci
+          docker run -d --cap-drop=ALL --name uzbekgram-beta --network uzbekgram-ci -p 127.0.0.1:10000:10000 -e DATABASE_URL=postgresql://postgres:ci-only-password@uzbekgram-ci-db:5432/uzbekgram -e WEB_ORIGIN=https://beta.example.test -e BETA_INVITE_CODE=ci-only-invite-1234567890-abcdefgh uzbekgram-beta:ci
           for i in $(seq 1 45); do curl -fsS http://localhost:10000/api/ready && break; sleep 2; done
           curl -fsS http://localhost:10000/api/ready
           curl -fsS http://localhost:10000/login >/dev/null

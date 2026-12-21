@@ -16,11 +16,15 @@ FROM caddy:2.10-alpine AS caddy
 FROM node:22-bookworm-slim
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends tini ca-certificates openssl && rm -rf /var/lib/apt/lists/*
-COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
+COPY --from=caddy /usr/bin/caddy /tmp/caddy-upstream
+# Render terminates TLS. Install a fresh executable for the unprivileged port
+# so Caddy does not inherit the upstream image's privileged-port file capability.
+RUN install -m 0755 /tmp/caddy-upstream /usr/local/bin/caddy && rm /tmp/caddy-upstream
 COPY --from=build --chown=node:node /app /app
 COPY --chown=node:node deploy/Caddyfile deploy/start.sh /app/deploy/
 ENV NODE_ENV=production PORT=10000 NEXT_TELEMETRY_DISABLED=1
 USER node
+RUN caddy version
 EXPOSE 10000
 ENTRYPOINT ["/usr/bin/tini","-g","--"]
 CMD ["bash","/app/deploy/start.sh"]
