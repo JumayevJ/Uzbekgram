@@ -1,5 +1,10 @@
 # Uzbekgram — closed beta progress
 
+## Mobile branding
+
+- Added the Uzbekgram chat mark to the mobile sign-in and registration screens and the Expo app icon. Android uses separate adaptive and themed layers from `mobile/assets`.
+- Android type checking, Expo prebuild, launcher resources, and the Android JS export with the logo asset passed locally.
+
 ## Google authentication and Android HTTPS
 
 - Web and Android login/registration can use Google OAuth. Password sign-in remains available. Existing users link Google from their signed-in web profile, and new Google accounts still require the beta invite. The Prisma migration adds the Google identity and temporary OAuth tables.

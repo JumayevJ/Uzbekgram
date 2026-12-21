@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View, useColorScheme} from 'react-native';
+import {ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View, useColorScheme} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
@@ -20,6 +20,11 @@ type Session={server:string;token:string;user:User};
 const SESSION_KEY='uzbekgram-session-v1';
 const DEFAULT_SERVER=process.env.EXPO_PUBLIC_API_URL||'https://uzbekgram-beta.onrender.com';
 const GOOGLE_RETURN='uzbekgram://google-auth';
+const brandStyles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
+  icon: { width: 56, height: 56, borderRadius: 14 },
+  name: { flexShrink: 1, fontWeight: '900', fontSize: 36, letterSpacing: -1.6 },
+});
 const name=(u:User|null)=>u ? [u.firstName,u.lastName].filter(Boolean).join(' ')||u.username : 'Suhbat';
 const time=(date:string)=>new Date(date).toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'});
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Xatolik yuz berdi';
@@ -279,7 +284,11 @@ function Messenger() {
   const header=(title:string,subtitle?:string)=><View style={[styles.header,{backgroundColor:c.panel,borderColor:c.line}]}>{active&&<Pressable disabled={recording||busy} onPress={()=>{activeRef.current=null;setActive(null);setMessages([]);}} accessibilityLabel="Orqaga"><Text style={[styles.back,{color:c.accent}]}>‹</Text></Pressable>}<View style={{flex:1}}><Text style={[styles.title,{color:c.text}]}>{title}</Text>{subtitle&&<Text style={{color:c.muted,fontSize:12}}>{subtitle}</Text>}</View><Switch accessibilityLabel="Qorong‘i mavzu" value={dark} onValueChange={setDark} trackColor={{true:c.accent}} /></View>;
   return <SafeAreaView style={{flex:1,backgroundColor:c.bg}}><StatusBar barStyle={dark?'light-content':'dark-content'}/>
     {loading?<ActivityIndicator style={{flex:1}} color={c.accent}/>:!session?<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.auth}>
-      <Text style={[styles.brand,{color:c.accent}]}>uzbekgram.</Text><Text style={[styles.title,{color:c.text}]}>{register?'Hisob yaratish':'Xush kelibsiz'}</Text>
+      <View style={brandStyles.row}>
+        <Image source={require('./assets/icon.png')} style={brandStyles.icon} accessible={false} />
+        <Text style={[brandStyles.name,{color:c.text}]}>uzbekgram<Text style={{color:c.accent}}>.</Text></Text>
+      </View>
+      <Text style={[styles.title,{color:c.text}]}>{register?'Hisob yaratish':'Xush kelibsiz'}</Text>
       {register&&input('Beta taklif kodi (kerak bo‘lsa)',inviteCode,setInviteCode,true)}
       {button(register?'Google bilan ro‘yxatdan o‘tish':'Google orqali kirish',()=>void auth(true),busy)}
       {register&&input('Ism',firstName,setFirstName)}{register&&input('Elektron pochta',email,setEmail)}{input(register?'Username':'Username yoki email',identity,setIdentity)}{input('Parol',password,setPassword,true)}
@@ -299,4 +308,4 @@ function Messenger() {
     {!!notice&&<Pressable onPress={()=>setNotice('')} style={[styles.notice,{backgroundColor:c.panel,borderColor:c.line}]}><Text style={{color:c.text}}>{notice} ×</Text></Pressable>}
   </SafeAreaView>;
 }
-const styles=StyleSheet.create({auth:{flexGrow:1,padding:26,justifyContent:'center',gap:13},brand:{fontWeight:'900',fontSize:39,letterSpacing:-2,marginBottom:24},title:{fontSize:23,fontWeight:'700'},input:{borderWidth:1,borderRadius:12,padding:13,fontSize:15},button:{borderRadius:12,padding:13,alignItems:'center',justifyContent:'center'},buttonText:{color:'#fff',fontWeight:'700'},header:{paddingHorizontal:16,paddingVertical:13,borderBottomWidth:1,flexDirection:'row',alignItems:'center',gap:12},back:{fontSize:36,lineHeight:39},listSearch:{padding:12},row:{padding:15,borderBottomWidth:StyleSheet.hairlineWidth,flexDirection:'row',alignItems:'center',gap:12},avatar:{width:48,height:48,borderRadius:24,alignItems:'center',justifyContent:'center'},name:{fontWeight:'700',fontSize:16,marginBottom:4},empty:{textAlign:'center',padding:18,fontSize:13},footer:{flexDirection:'row',padding:18,borderTopWidth:1},chat:{padding:14,gap:8,flexGrow:1,justifyContent:'flex-end'},bubble:{padding:12,borderRadius:15,maxWidth:'85%',minWidth:100},composer:{flexDirection:'row',alignItems:'flex-end',gap:7,padding:10,borderTopWidth:1},messageInput:{flex:1,borderRadius:12,padding:12,maxHeight:125,minHeight:46},notice:{padding:13,borderWidth:1,borderRadius:12,margin:10}});
+const styles=StyleSheet.create({auth:{flexGrow:1,padding:26,justifyContent:'center',gap:13},title:{fontSize:23,fontWeight:'700'},input:{borderWidth:1,borderRadius:12,padding:13,fontSize:15},button:{borderRadius:12,padding:13,alignItems:'center',justifyContent:'center'},buttonText:{color:'#fff',fontWeight:'700'},header:{paddingHorizontal:16,paddingVertical:13,borderBottomWidth:1,flexDirection:'row',alignItems:'center',gap:12},back:{fontSize:36,lineHeight:39},listSearch:{padding:12},row:{padding:15,borderBottomWidth:StyleSheet.hairlineWidth,flexDirection:'row',alignItems:'center',gap:12},avatar:{width:48,height:48,borderRadius:24,alignItems:'center',justifyContent:'center'},name:{fontWeight:'700',fontSize:16,marginBottom:4},empty:{textAlign:'center',padding:18,fontSize:13},footer:{flexDirection:'row',padding:18,borderTopWidth:1},chat:{padding:14,gap:8,flexGrow:1,justifyContent:'flex-end'},bubble:{padding:12,borderRadius:15,maxWidth:'85%',minWidth:100},composer:{flexDirection:'row',alignItems:'flex-end',gap:7,padding:10,borderTopWidth:1},messageInput:{flex:1,borderRadius:12,padding:12,maxHeight:125,minHeight:46},notice:{padding:13,borderWidth:1,borderRadius:12,margin:10}});
