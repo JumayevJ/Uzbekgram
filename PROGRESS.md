@@ -5,6 +5,7 @@
 - Web and Android login/registration can use Google OAuth. Password sign-in remains available. Existing users link Google from their signed-in web profile, and new Google accounts still require the beta invite. The Prisma migration adds the Google identity and temporary OAuth tables.
 - Android preloads the beta HTTPS origin, accepts pasted login/register URLs, and exposes a reset to the default server. A delayed Render response gets a connection message in Uzbek.
 - API/Web builds, Android type check and Expo export, structure checks, both existing live integration tests, and Google route/account/Android exchange integration passed locally. The Google integration test uses a simulated upstream identity exchange and a real isolated PostgreSQL schema. Google Cloud requires the account owner to enable two-step verification before a live OAuth client can be set up. Live Google user login is pending.
+- Render deployed `f8cdafb`; Neon reports the Google migration applied. The hosted login and registration pages return HTTPS successfully and the Google endpoint reports that credentials are not configured. GitHub [CI](https://github.com/JumayevJ/Uzbekgram/actions/runs/50757388238) and [container verification](https://github.com/JumayevJ/Uzbekgram/actions/runs/50757388152) passed. The Android workflow uploaded the [updated APK artifact](https://github.com/JumayevJ/Uzbekgram/actions/runs/50757388160/artifacts/17419403880) after a successful retry of the Maven rate-limit failure.
 
 ## Hosted Render + Neon beta
 
