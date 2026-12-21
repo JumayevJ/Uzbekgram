@@ -1,5 +1,11 @@
 # Uzbekgram — closed beta progress
 
+## Android interface 0.5.0
+
+- The Android interface has a shared light and dark palette, a six-cell email code field with paste support, an unread filter, labeled navigation, conversation timestamps, and a profile sheet. Theme selection is stored on the device.
+- The chat interface shows date separators and delivery/read status. Reply, edit, delete, reactions, files and voice recording remain available through labeled controls.
+- TypeScript, the Android Expo bundle, and the project structure checks passed. At 320 px and 390 px, the browser preview exercised OTP resend and paste, unread filtering, people search, reply/send, profile editing and dark mode. It used simulated native modules and API responses. A physical Android device test remains pending.
+
 ## Email sign-in and Android interface
 
 - The hosted registration and login screens use one email and six-digit-code flow. A verified new email creates an account. A verified existing email keeps the same user ID and chat history, and the first verified login revokes older sessions. Email-only mode disables invite, password, and Google sign-in routes.

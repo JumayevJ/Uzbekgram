@@ -1,103 +1,207 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { serverUrl } from './server-url';
+import { Button, Icon, type Theme } from './ui';
 
-type Palette = { bg:string; panel:string; field:string; text:string; muted:string; line:string; accent:string };
-type Attempt = { attemptId:string; resendAfter:number };
+type Attempt = { attemptId: string; resendAfter: number };
 type Props = {
-  colors:Palette;
-  server:string;
-  defaultServer:string;
-  onServerChange:(server:string)=>void;
-  start:(origin:string,email:string)=>Promise<Attempt>;
-  verify:(origin:string,attemptId:string,code:string)=>Promise<void>;
+  colors: Theme;
+  server: string;
+  defaultServer: string;
+  onServerChange: (server: string) => void;
+  start: (origin: string, email: string) => Promise<Attempt>;
+  verify: (origin: string, attemptId: string, code: string) => Promise<void>;
 };
 
-export default function EmailSignIn({colors,server,defaultServer,onServerChange,start,verify}:Props) {
-  const [email,setEmail] = useState('');
-  const [code,setCode] = useState('');
-  const [attempt,setAttempt] = useState<(Attempt & {origin:string}) | null>(null);
-  const [seconds,setSeconds] = useState(0);
-  const [error,setError] = useState('');
-  const [busy,setBusy] = useState(false);
-  const [showServer,setShowServer] = useState(false);
+export default function EmailSignIn({ colors, server, defaultServer, onServerChange, start, verify }: Props) {
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [attempt, setAttempt] = useState<(Attempt & { origin: string }) | null>(null);
+  const [resendAt, setResendAt] = useState(0);
+  const [seconds, setSeconds] = useState(0);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [showServer, setShowServer] = useState(false);
   const codeInput = useRef<TextInput>(null);
 
-  useEffect(()=>{
-    if(!attempt)return;
-    const timer=setTimeout(()=>codeInput.current?.focus(),150);
-    return ()=>clearTimeout(timer);
-  },[attempt]);
-  useEffect(()=>{
-    if(seconds<=0)return;
-    const timer=setTimeout(()=>setSeconds(value=>value-1),1000);
-    return ()=>clearTimeout(timer);
-  },[seconds]);
+  useEffect(() => {
+    if (!attempt) return;
+    const timer = setTimeout(() => codeInput.current?.focus(), 150);
+    return () => clearTimeout(timer);
+  }, [attempt]);
+
+  useEffect(() => {
+    if (!resendAt) return;
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      setSeconds(remaining);
+      if (!remaining) setResendAt(0);
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [resendAt]);
 
   async function sendCode() {
-    if(busy)return;
-    setBusy(true);setError('');
+    if (busy || (attempt && seconds > 0)) return;
+    setBusy(true);
+    setError('');
     try {
-      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))throw new Error('To‘g‘ri email manzilini kiriting.');
-      const origin=attempt?.origin??serverUrl(server||defaultServer,__DEV__);
-      const next=await start(origin,email.trim());
-      setAttempt({...next,origin});setSeconds(next.resendAfter);setCode('');
-    } catch(failure) { setError(failure instanceof Error?failure.message:'Kod yuborilmadi.'); }
-    finally { setBusy(false); }
+      const address = email.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error('To‘g‘ri email manzilini kiriting.');
+      const origin = attempt?.origin ?? serverUrl(server || defaultServer, __DEV__);
+      const next = await start(origin, address);
+      setAttempt({ ...next, origin });
+      setSeconds(next.resendAfter);
+      setResendAt(Date.now() + next.resendAfter * 1000);
+      setCode('');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Kod yuborilmadi.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit() {
-    if(!attempt){await sendCode();return;}
-    if(busy||code.length!==6)return;
-    setBusy(true);setError('');
-    try { await verify(attempt.origin,attempt.attemptId,code); }
-    catch(failure) { setError(failure instanceof Error?failure.message:'Kodni tasdiqlab bo‘lmadi.'); }
-    finally { setBusy(false); }
+    if (!attempt) {
+      await sendCode();
+      return;
+    }
+    if (busy || code.length !== 6) return;
+    setBusy(true);
+    setError('');
+    try {
+      await verify(attempt.origin, attempt.attemptId, code);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Kodni tasdiqlab bo‘lmadi.');
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={styles.flex}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>
-      <View style={styles.brand}>
-        <Image source={require('./assets/icon.png')} style={styles.logo} accessible={false} />
-        <Text style={[styles.brandName,{color:colors.text}]}>uzbekgram<Text style={{color:colors.accent}}>.</Text></Text>
-      </View>
-      <View style={[styles.card,{backgroundColor:colors.panel,borderColor:colors.line}]}>
-        <Text style={[styles.title,{color:colors.text}]}>{attempt?'Emailingizni tekshiring':'Email orqali kirish'}</Text>
-        <Text style={[styles.helper,{color:colors.muted}]}>{attempt?`${email.trim()} manziliga 6 xonali kod yuborildi. Xat ko‘rinmasa, spam papkasini tekshiring.`:'Emailingizga bir martalik kod yuboramiz. Birinchi marta kirganda hisob avtomatik yaratiladi.'}</Text>
-        {attempt?<>
-          <Text style={[styles.label,{color:colors.text}]}>Kirish kodi</Text>
-          <TextInput ref={codeInput} accessibilityLabel="Kirish kodi" editable={!busy} value={code} onChangeText={value=>setCode(value.replace(/\D/g,'').slice(0,6))} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={6} placeholder="000000" placeholderTextColor={colors.muted} style={[styles.input,styles.code,{backgroundColor:colors.field,borderColor:colors.line,color:colors.text}]} />
-        </>:<>
-          <Text style={[styles.label,{color:colors.text}]}>Email manzili</Text>
-          <TextInput accessibilityLabel="Email manzili" editable={!busy} value={email} onChangeText={setEmail} keyboardType="email-address" textContentType="emailAddress" autoComplete="email" autoCapitalize="none" autoCorrect={false} maxLength={254} placeholder="siz@example.com" placeholderTextColor={colors.muted} returnKeyType="go" onSubmitEditing={()=>void sendCode()} style={[styles.input,{backgroundColor:colors.field,borderColor:colors.line,color:colors.text}]} />
-        </>}
-        {!!error&&<Text accessibilityRole="alert" style={[styles.error,{color:colors.text,borderColor:colors.line}]}>{error}</Text>}
-        <Pressable accessibilityRole="button" disabled={busy||(attempt!==null&&code.length!==6)} style={({pressed})=>[styles.primary,{opacity:(busy||pressed||!!attempt&&code.length!==6) ? .65 : 1}]} onPress={()=>void submit()}>
-          <Text style={styles.primaryText}>{busy?'Kuting…':attempt?'Tasdiqlash':'Kod yuborish'}</Text>
-        </Pressable>
-        {attempt&&<View style={styles.actions}>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setAttempt(null);setError('');setCode('');}}><Text style={[styles.action,{color:colors.accent}]}>Emailni o‘zgartirish</Text></Pressable>
-          <Pressable accessibilityRole="button" disabled={busy||seconds>0} onPress={()=>void sendCode()}><Text style={[styles.action,{color:seconds>0?colors.muted:colors.accent}]}>{seconds>0?`Qayta yuborish (${seconds} s)`:'Kodni qayta yuborish'}</Text></Pressable>
-        </View>}
-      </View>
-      {!attempt&&<>
-        <Pressable accessibilityRole="button" accessibilityState={{expanded:showServer}} onPress={()=>setShowServer(value=>!value)}><Text style={[styles.action,{color:colors.muted}]}>Server sozlamalari</Text></Pressable>
-        {showServer&&<View style={styles.server}>
-          <TextInput accessibilityLabel="HTTPS server manzili" value={server} onChangeText={onServerChange} keyboardType="url" autoCapitalize="none" autoCorrect={false} style={[styles.input,{backgroundColor:colors.field,borderColor:colors.line,color:colors.text}]} />
-          <Pressable accessibilityRole="button" onPress={()=>{onServerChange(defaultServer);setError('');}}><Text style={[styles.action,{color:colors.accent}]}>Standart manzilni tiklash</Text></Pressable>
-        </View>}
-      </>}
-    </ScrollView>
-  </KeyboardAvoidingView>;
+  function changeEmail() {
+    setAttempt(null);
+    setCode('');
+    setError('');
+    setFocused(false);
+  }
+
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>
+        <View style={styles.column}>
+          <View style={[styles.hero, attempt && styles.heroCompact, { backgroundColor: colors.hero }]}>
+            <View importantForAccessibility="no" style={[styles.circle, { borderColor: colors.heroDetail }]} />
+            <View style={[styles.brand, attempt && styles.brandCompact]}>
+              <Image source={require('./assets/icon.png')} style={styles.logo} accessible={false} />
+              <Text style={[styles.wordmark, { color: colors.onHero }]}>Uzbekgram</Text>
+            </View>
+            <Text accessibilityRole="header" style={[styles.title, attempt && styles.titleCompact, { color: colors.onHero }]}>
+              {attempt ? 'Emailingizni tekshiring' : 'Email orqali kiring'}
+            </Text>
+            <Text style={[styles.description, { color: colors.heroMuted }]}>
+              {attempt ? 'Emailingizga 6 xonali kirish kodi yuborildi.' : 'Bir martalik kod bilan kiring yoki hisob yarating.'}
+            </Text>
+          </View>
+
+          <View style={[styles.card, { backgroundColor: colors.panel, borderColor: colors.line }]}>
+            {attempt ? (
+              <>
+                <Text style={[styles.label, { color: colors.text }]}>Kirish kodi</Text>
+                <Text selectable style={[styles.email, { color: colors.accent }]}>{email.trim()}</Text>
+                <View style={styles.codeField}>
+                  <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={styles.cells}>
+                    {Array.from({ length: 6 }, (_, index) => (
+                      <View key={index} style={[styles.cell, {
+                        backgroundColor: code[index] ? colors.mine : colors.field,
+                        borderColor: focused && index === Math.min(code.length, 5) ? colors.accent : colors.line,
+                      }]}>
+                        <Text style={[styles.digit, { color: code[index] ? colors.text : colors.muted }]}>{code[index] ?? '·'}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  <TextInput
+                    ref={codeInput} accessibilityLabel="Kirish kodi" value={code} editable={!busy}
+                    onChangeText={value => setCode(value.replace(/\D/g, '').slice(0, 6))}
+                    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+                    keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code"
+                    returnKeyType="done" onSubmitEditing={() => void submit()} caretHidden style={styles.codeInput}
+                  />
+                </View>
+                <Text style={[styles.hint, { color: colors.muted }]}>Xat kelmasa, spam papkasini ham tekshiring.</Text>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.label, { color: colors.text }]}>Email manzili</Text>
+                <View style={[styles.field, { backgroundColor: colors.field, borderColor: focused ? colors.accent : colors.line }]}>
+                  <Icon name="mail" color={colors.muted} size={19} />
+                  <TextInput
+                    accessibilityLabel="Email manzili" value={email} editable={!busy} onChangeText={setEmail}
+                    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} keyboardType="email-address"
+                    textContentType="emailAddress" autoComplete="email" autoCapitalize="none" autoCorrect={false}
+                    maxLength={254} placeholder="siz@example.com" placeholderTextColor={colors.muted}
+                    returnKeyType="go" onSubmitEditing={() => void sendCode()} style={[styles.input, { color: colors.text }]}
+                  />
+                </View>
+              </>
+            )}
+            {!!error && <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger, backgroundColor: colors.dangerBg }]}>{error}</Text>}
+            <Button
+              theme={colors} label={busy ? 'Kuting…' : attempt ? 'Kodni tasdiqlash' : 'Kod yuborish'}
+              icon={attempt ? 'check' : 'arrow-right'} variant="primary" busy={busy}
+              disabled={attempt ? code.length !== 6 : !email.trim()} onPress={() => void submit()}
+            />
+            {attempt && <View style={styles.codeActions}>
+              <Button theme={colors} label="Emailni o‘zgartirish" onPress={changeEmail} disabled={busy} style={styles.link} />
+              <Button theme={colors} label={seconds ? `Qayta yuborish (${seconds} s)` : 'Kodni qayta yuborish'} onPress={() => void sendCode()} disabled={busy || seconds > 0} style={styles.link} />
+            </View>}
+          </View>
+
+          {!attempt && <>
+            <Button theme={colors} label={showServer ? 'Server sozlamalarini yopish' : 'Server sozlamalari'} icon="settings" disabled={busy} onPress={() => setShowServer(value => !value)} style={styles.settings} />
+            {showServer && <View style={[styles.card, { backgroundColor: colors.panel, borderColor: colors.line }]}>
+              <Text style={[styles.label, { color: colors.text }]}>HTTPS server manzili</Text>
+              <View style={[styles.field, { backgroundColor: colors.field, borderColor: colors.line }]}>
+                <Icon name="globe" color={colors.muted} size={19} />
+                <TextInput accessibilityLabel="HTTPS server manzili" value={server} onChangeText={onServerChange} editable={!busy} keyboardType="url" autoCapitalize="none" autoCorrect={false} style={[styles.input, { color: colors.text }]} />
+              </View>
+              <Button theme={colors} label="Standart manzilni tiklash" icon="rotate-ccw" disabled={busy} onPress={() => { onServerChange(defaultServer); setError(''); }} />
+            </View>}
+          </>}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
 }
 
-const styles=StyleSheet.create({
-  flex:{flex:1}, screen:{flexGrow:1,justifyContent:'center',padding:20,gap:14},
-  brand:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:4,marginBottom:6},
-  logo:{width:54,height:54,borderRadius:15},brandName:{fontWeight:'900',fontSize:33,letterSpacing:-1.5,flexShrink:1},
-  card:{padding:22,borderRadius:23,borderWidth:1,gap:12},title:{fontSize:27,fontWeight:'800',letterSpacing:-.6},helper:{fontSize:15,lineHeight:23,marginBottom:5},
-  label:{fontSize:14,fontWeight:'700'},input:{minHeight:51,borderRadius:12,paddingHorizontal:14,borderWidth:1,fontSize:16},code:{fontSize:24,letterSpacing:8},
-  error:{fontSize:14,lineHeight:20,borderWidth:1,borderRadius:10,padding:10},
-  primary:{minHeight:49,justifyContent:'center',alignItems:'center',borderRadius:12,backgroundColor:'#08675e'},primaryText:{color:'#fff',fontSize:16,fontWeight:'800'},
-  actions:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',columnGap:8},action:{paddingVertical:8,fontSize:13,fontWeight:'700'},server:{gap:4},
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  screen: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 24 },
+  column: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: 12 },
+  hero: { borderRadius: 28, padding: 24, paddingBottom: 27, gap: 10, overflow: 'hidden' },
+  heroCompact: { padding: 19, paddingBottom: 20, gap: 7 },
+  circle: { position: 'absolute', right: -105, top: -97, width: 255, height: 255, borderWidth: 33, borderRadius: 128 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  brandCompact: { marginBottom: 3 },
+  logo: { width: 38, height: 38, borderRadius: 12 },
+  wordmark: { fontSize: 16, fontWeight: '800', letterSpacing: 0.15 },
+  title: { fontSize: 31, fontWeight: '800', letterSpacing: -0.8 },
+  titleCompact: { fontSize: 27 },
+  description: { fontSize: 15, lineHeight: 22, maxWidth: 312 },
+  card: { borderRadius: 24, borderWidth: 1, padding: 17, gap: 12 },
+  label: { fontSize: 15, fontWeight: '700' },
+  email: { fontSize: 14, lineHeight: 20 },
+  field: { flexDirection: 'row', alignItems: 'center', minHeight: 52, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, gap: 10 },
+  input: { flex: 1, minWidth: 0, minHeight: 50, fontSize: 16, paddingVertical: 8 },
+  codeField: { minHeight: 54, justifyContent: 'center' },
+  cells: { flexDirection: 'row', gap: 6 },
+  cell: { flex: 1, minHeight: 54, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  digit: { fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'], paddingVertical: 6 },
+  codeInput: { ...StyleSheet.absoluteFillObject, color: 'transparent', fontSize: 20 },
+  error: { fontSize: 14, lineHeight: 21, padding: 11, borderRadius: 12 },
+  hint: { fontSize: 13, lineHeight: 19 },
+  codeActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  link: { flexGrow: 1, paddingHorizontal: 5 },
+  settings: { alignSelf: 'center' },
 });

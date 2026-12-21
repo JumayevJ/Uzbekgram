@@ -1,5 +1,5 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View, useColorScheme} from 'react-native';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {ActivityIndicator, Alert, BackHandler, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View, useColorScheme, useWindowDimensions} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
@@ -11,6 +11,7 @@ import * as Notifications from 'expo-notifications';
 import {io, Socket} from 'socket.io-client';
 import {serverUrl} from './server-url';
 import EmailSignIn from './EmailSignIn';
+import {Avatar, Button, Icon, themes, type IconName} from './ui';
 
 type User = {id:string; username:string; firstName:string; lastName:string; bio?:string; email?:string};
 type Reaction = {userId:string; emoji:string};
@@ -18,10 +19,17 @@ type Message = {attachment?:{mime:string;size:number}|null;replyTo?:{content:str
 type Conversation = {id:string;peer:User|null;lastMessage:Message|null;unreadCount:number};
 type Session={server:string;token:string;user:User};
 const SESSION_KEY='uzbekgram-session-v1';
+const THEME_KEY='uzbekgram-theme-v1';
 const DEFAULT_SERVER=process.env.EXPO_PUBLIC_API_URL||'https://uzbekgram-beta.onrender.com';
 const reactions=['👍','❤️','😂','🔥','😮','😢'];
 const name=(u:User|null)=>u ? [u.firstName,u.lastName].filter(Boolean).join(' ')||u.username : 'Suhbat';
 const time=(date:string)=>new Date(date).toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'});
+const months=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+const day=(date:string)=>{
+  const value=new Date(date);
+  return value.getDate()+'-'+months[value.getMonth()]+' '+value.getFullYear();
+};
+const messageText=(message:Message|null)=>message?.deletedAt?'Xabar o‘chirildi':message?.content||(message?.attachment?'Biriktirilgan fayl':'Yangi suhbat');
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Xatolik yuz berdi';
 async function request<T>(server:string,path:string,token?:string,body?:unknown,method=body===undefined?'GET':'POST'):Promise<T>{
   const controller = new AbortController();
@@ -39,16 +47,14 @@ async function request<T>(server:string,path:string,token?:string,body?:unknown,
     throw error;
   } finally { clearTimeout(timeout); }
 }
-const themes={
-  dark:{bg:'#0b1721',panel:'#132633',field:'#1c3443',text:'#ecf6fa',muted:'#a0b8c6',line:'#2c4655',accent:'#40b9b0',mine:'#1c625e'},
-  light:{bg:'#f1f6f5',panel:'#ffffff',field:'#e7efee',text:'#17343c',muted:'#547079',line:'#d4e2e0',accent:'#087d75',mine:'#c6ece4'},
-};
 export default function App(){
   return <SafeAreaProvider><Messenger/></SafeAreaProvider>;
 }
 function Messenger() {
   const preferred=useColorScheme();
-  const [dark,setDark]=useState(preferred!=='light');
+  const {width,fontScale}=useWindowDimensions();
+  const [themePreference,setThemePreference]=useState<'dark'|'light'|null>(null);
+  const dark=(themePreference??preferred)!=='light';
   const c=dark?themes.dark:themes.light;
   const [session,setSession]=useState<Session|null>(null);
   const [loading,setLoading]=useState(true);
@@ -57,10 +63,16 @@ function Messenger() {
   const [notice,setNotice]=useState('');
   const [connected,setConnected]=useState(false);
   const [conversations,setConversations]=useState<Conversation[]>([]);
+  const [inboxLoading,setInboxLoading]=useState(true);
+  const [unreadOnly,setUnreadOnly]=useState(false);
   const [query,setQuery]=useState('');
+  const [searchFocused,setSearchFocused]=useState(false);
   const [people,setPeople]=useState<User[]>([]);
+  const [peopleQuery,setPeopleQuery]=useState('');
+  const [searchingPeople,setSearchingPeople]=useState(false);
   const [active,setActive]=useState<Conversation|null>(null);
   const [messages,setMessages]=useState<Message[]>([]);
+  const [historyLoading,setHistoryLoading]=useState(false);
   const [cursor,setCursor]=useState<string|null>(null);
   const [draft,setDraft]=useState('');
   const [replyTo,setReplyTo]=useState<Message|null>(null);
@@ -83,9 +95,15 @@ function Messenger() {
   const typingTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const list=useRef<FlatList<Message>>(null);
   const loadingOlder=useRef(false);
+  const nearBottom=useRef(true);
   const searchField=useRef<TextInput>(null);
   const composer=useRef<TextInput>(null);
   const sessionRef=useRef<Session|null>(null);
+  useEffect(()=>{
+    SecureStore.getItemAsync(THEME_KEY).then(saved=>{
+      if(saved==='dark'||saved==='light')setThemePreference(saved);
+    }).catch(()=>{});
+  },[]);
   useEffect(()=>{
     SecureStore.getItemAsync(SESSION_KEY).then(async saved=>{
       if(!saved)return;
@@ -112,6 +130,7 @@ function Messenger() {
     const id=++listRequest.current;
     try{const rows=await request<Conversation[]>(s.server,'/api/conversations',s.token);if(id===listRequest.current&&sessionRef.current===s)setConversations(rows);}
     catch(e){if(sessionRef.current===s)setNotice(errorText(e));}
+    finally{if(id===listRequest.current&&sessionRef.current===s)setInboxLoading(false);}
   },[]);
   const read=useCallback((s:Session,rows:Message[])=>{
     for(const m of rows)if(m.senderId!==s.user.id&&!m.deletedAt&&!m.receipts.find(r=>r.userId===s.user.id)?.readAt)socket.current?.emit('message:read',{messageId:m.id});
@@ -124,6 +143,7 @@ function Messenger() {
       setMessages(old=>{const ids=new Set(result.messages.map(m=>m.id));const latest=result.messages.at(-1)?.createdAt??'';return [...result.messages,...old.filter(m=>m.conversationId===id&&!ids.has(m.id)&&m.createdAt>=latest)];});
       setCursor(result.nextCursor);read(s,result.messages);
     }catch(e){if(version===historyRequest.current)setNotice(errorText(e));}
+    finally{if(version===historyRequest.current&&activeRef.current?.id===id)setHistoryLoading(false);}
   },[read]);
   useEffect(()=>{
     if(!session)return;
@@ -150,8 +170,15 @@ function Messenger() {
   },[session,history,refresh,read]);
   useEffect(()=>{
     const id=++queryRequest.current;
-    if(!session||query.trim().length<2){setPeople([]);return;}
-    const timer=setTimeout(()=>request<User[]>(session.server,'/api/users/search?q='+encodeURIComponent(query.trim()),session.token).then(rows=>{if(id===queryRequest.current)setPeople(rows);}).catch(e=>setNotice(errorText(e))),300);
+    const term=query.trim();
+    if(!session||term.length<2){setPeople([]);setPeopleQuery('');setSearchingPeople(false);return;}
+    setSearchingPeople(true);
+    const timer=setTimeout(()=>{
+      request<User[]>(session.server,'/api/users/search?q='+encodeURIComponent(term),session.token)
+        .then(rows=>{if(id===queryRequest.current){setPeople(rows);setPeopleQuery(term);}})
+        .catch(e=>{if(id===queryRequest.current)setNotice(errorText(e));})
+        .finally(()=>{if(id===queryRequest.current)setSearchingPeople(false);});
+    },300);
     return ()=>{clearTimeout(timer);queryRequest.current++;};
   },[session,query]);
   useEffect(()=>{
@@ -170,7 +197,8 @@ function Messenger() {
   },[session,active,chatSearch,messageQuery,messages]);
   const open=(conv:Conversation)=>{
     if(!session)return;
-    activeRef.current=conv;setActive(conv);setMessages([]);setDraft('');setReplyTo(null);setEditing(null);setCursor(null);setTyping('');setQuery('');setChatSearch(false);setMessageQuery('');void history(session,conv.id);
+    Keyboard.dismiss();nearBottom.current=true;setHistoryLoading(true);
+    activeRef.current=conv;setActive(conv);setMessages([]);setDraft('');setReplyTo(null);setEditing(null);setCursor(null);setTyping('');setQuery('');setSearchFocused(false);setChatSearch(false);setMessageQuery('');void history(session,conv.id);
   };
   const start=async(person:User)=>{
     if(!session)return;
@@ -180,6 +208,7 @@ function Messenger() {
     const ws=socket.current,conv=activeRef.current;
     if(!ws?.connected||!conv||!draft.trim()||busy)return;
     const content=draft.trim();setBusy(true);
+    if(!editing)nearBottom.current=true;
     try{
       const result=editing
         ? await ws.timeout(10000).emitWithAck('message:edit',{messageId:editing.id,content})
@@ -265,9 +294,15 @@ function Messenger() {
     try{const result=await socket.current.timeout(10000).emitWithAck('message:reaction',{messageId:m.id,emoji:m.reactions.some(r=>r.userId===session.user.id&&r.emoji===emoji)?null:emoji});if(!result.ok)throw new Error(result.error??'Reaksiya saqlanmadi');}catch(e){setNotice(errorText(e));}
   };
   const logout=async()=>{
-    if(!session)return;
-    try{await request(session.server,'/api/auth/logout',session.token,{});await SecureStore.deleteItemAsync(SESSION_KEY);activeRef.current=null;setActive(null);setMessages([]);setConversations([]);setProfile(null);setSession(null);}
+    if(!session||busy)return;
+    setBusy(true);
+    try{
+      await request(session.server,'/api/auth/logout',session.token,{});await SecureStore.deleteItemAsync(SESSION_KEY);
+      activeRef.current=null;setActive(null);setMessages([]);setConversations([]);setProfile(null);setSession(null);
+      setInboxLoading(true);setUnreadOnly(false);setQuery('');setSearchFocused(false);
+    }
     catch(e){setNotice(errorText(e));}
+    finally{setBusy(false);}
   };
   const saveProfile=async()=>{
     if(!session||!profile||!profile.firstName.trim()||busy)return;
@@ -296,102 +331,399 @@ function Messenger() {
       })()},
     ]);
   };
-  const fieldStyle=[styles.input,{backgroundColor:c.field,color:c.text,borderColor:c.line}];
-  const action=(label:string,onPress:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.action,{opacity:disabled?.45:1}]}><Text style={[styles.actionText,{color:c.accent}]}>{label}</Text></Pressable>;
-  const primary=(label:string,onPress:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.primary,{opacity:disabled?.45:1}]}><Text style={styles.primaryText}>{label}</Text></Pressable>;
-  const closeChat=()=>{if(!busy&&!recording){activeRef.current=null;setActive(null);setMessages([]);}};
-  const personRow=(peer:User|null,detail:string,openRow:()=>void,badge?:number)=><Pressable accessibilityRole="button" onPress={openRow} style={[styles.row,{backgroundColor:c.panel,borderColor:c.line}]}>
-    <View style={[styles.avatar,{backgroundColor:c.mine}]}><Text style={[styles.personName,{color:c.text}]}>{name(peer).slice(0,1).toUpperCase()}</Text></View>
-    <View style={styles.flex}><Text style={[styles.personName,{color:c.text}]} numberOfLines={1}>{name(peer)}</Text><Text style={{color:c.muted}} numberOfLines={1}>{detail}</Text></View>
-    {!!badge&&<Text style={[styles.badge,{color:c.text,backgroundColor:c.mine}]}>{badge}</Text>}
-  </Pressable>;
+  const closeChat=useCallback(()=>{
+    if(busy||recording)return;
+    Keyboard.dismiss();
+    activeRef.current=null;setActive(null);setMessages([]);setSelected(null);
+  },[busy,recording]);
+
+  function toggleChatSearch(){
+    if(chatSearch){Keyboard.dismiss();setMessageQuery('');}
+    setChatSearch(value=>!value);
+  }
+
+  useEffect(()=>{
+    if(!active)return;
+    const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
+      if(chatSearch){setChatSearch(false);setMessageQuery('');}
+      else closeChat();
+      return true;
+    });
+    return()=>subscription.remove();
+  },[active,chatSearch,closeChat]);
+
+  function leavePeopleSearch(){
+    setQuery('');setSearchFocused(false);searchField.current?.blur();Keyboard.dismiss();
+  }
+
+  function changeTheme(enabled:boolean){
+    const preference=enabled?'dark':'light';
+    setThemePreference(preference);
+    void SecureStore.setItemAsync(THEME_KEY,preference).catch(()=>{});
+  }
+
   const preview=editing??replyTo;
+  const term=query.trim();
+  const findingPeople=searchFocused||!!term;
+  const unread=conversations.filter(item=>item.unreadCount>0);
+  const visibleConversations=unreadOnly?unread:conversations;
+  const profileFields=[
+    {key:'firstName',label:'Ism',limit:60},
+    {key:'lastName',label:'Familiya',limit:60},
+    {key:'bio',label:'O‘zim haqimda',limit:240},
+  ] as const;
+  const fieldStyle=[styles.input,{backgroundColor:c.field,color:c.text,borderColor:c.line}];
+
+  function status(label:string,positive:boolean){
+    return <View style={styles.status}>
+      <View style={[styles.dot,{backgroundColor:positive?c.accent:c.amber}]} />
+      <Text style={[styles.statusText,{color:c.muted}]}>{label}</Text>
+    </View>;
+  }
+
+  function emptyState(icon:IconName,title:string,detail:string){
+    return <View style={styles.empty}>
+      <View style={[styles.emptyIcon,{backgroundColor:c.mine}]}><Icon name={icon} color={c.accent} size={27}/></View>
+      <Text style={[styles.emptyTitle,{color:c.text}]}>{title}</Text>
+      <Text style={[styles.hint,{color:c.muted}]}>{detail}</Text>
+    </View>;
+  }
+
+  function personRow(peer:User|null,detail:string,onPress:()=>void,conversation?:Conversation){
+    const count=conversation?.unreadCount??0;
+    return <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[name(peer),detail,count>0?count+' ta o‘qilmagan xabar':''].filter(Boolean).join(', ')}
+      onPress={onPress}
+      style={({pressed})=>[styles.row,{backgroundColor:pressed||count>0?c.mine:c.panel,borderColor:c.line}]}
+    >
+      <Avatar name={name(peer)} theme={c}/>
+      <View style={styles.rowMain}>
+        <Text style={[styles.personName,{color:c.text}]} numberOfLines={1}>{name(peer)}</Text>
+        <Text style={[styles.rowDetail,{color:c.muted}]} numberOfLines={1}>{detail}</Text>
+      </View>
+      <View style={styles.rowAside}>
+        {conversation?.lastMessage&&<Text style={[styles.timestamp,{color:c.muted}]}>{time(conversation.lastMessage.createdAt)}</Text>}
+        {count>0?<Text style={[styles.badge,{color:c.onPrimary,backgroundColor:c.primary}]}>{count>99?'99+':count}</Text>:!conversation&&<Icon name="arrow-up-right" color={c.muted} size={18}/>}
+      </View>
+    </Pressable>;
+  }
+
+  function navItem(icon:IconName,label:string,selected:boolean,onPress:()=>void){
+    return <Pressable accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected}} onPress={onPress}
+      style={({pressed})=>[styles.navItem,{backgroundColor:selected||pressed?c.mine:'transparent'}]}>
+      <Icon name={icon} color={selected?c.accent:c.muted}/>
+      <Text style={[styles.navLabel,{color:selected?c.accent:c.muted}]}>{label}</Text>
+    </Pressable>;
+  }
+
   return <SafeAreaView style={[styles.flex,{backgroundColor:c.bg}]}>
     <StatusBar barStyle={dark?'light-content':'dark-content'}/>
-    {loading?<ActivityIndicator style={styles.flex} color={c.accent}/>:!session?
-      <EmailSignIn colors={c} server={server} defaultServer={DEFAULT_SERVER} onServerChange={setServer}
-        start={(origin,email)=>request(origin,'/api/auth/email/mobile/start',undefined,{email})} verify={verifyEmail}/>:!active?<>
-      <View style={[styles.header,{backgroundColor:c.panel,borderColor:c.line}]}>
-        <Image source={require('./assets/icon.png')} style={styles.logo} accessible={false}/>
-        <View style={styles.flex}><Text style={[styles.title,{color:c.text}]}>Suhbatlar</Text><Text style={{color:c.muted,fontSize:12}}>{connected?'Serverga ulangan':'Qayta ulanmoqda…'}</Text></View>
-        {action('Profil',showProfile)}
-      </View>
-      <View style={styles.search}><TextInput ref={searchField} accessibilityLabel="Ism yoki username bo‘yicha qidirish" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} placeholder="Ism yoki username" placeholderTextColor={c.muted} style={fieldStyle}/></View>
-      {query.trim().length>=2?<FlatList data={people} keyExtractor={u=>u.id} keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={<Text style={[styles.hint,{color:c.muted}]}>Mos foydalanuvchi topilmadi.</Text>}
-        renderItem={({item})=>personRow(item,`@${item.username}`,()=>void start(item))}/>:<FlatList data={conversations} keyExtractor={item=>item.id}
-        refreshing={refreshing} onRefresh={async()=>{setRefreshing(true);try{await refresh(session);}finally{setRefreshing(false);}}}
-        ListEmptyComponent={<View style={styles.empty}><Image style={styles.emptyLogo} source={require('./assets/icon.png')} accessible={false}/><Text style={[styles.title,{color:c.text}]}>Suhbatlar yo‘q</Text><Text style={[styles.hint,{color:c.muted}]}>Do‘stingizni ism yoki username orqali toping.</Text>{primary('Suhbat boshlash',()=>searchField.current?.focus())}</View>}
-        renderItem={({item})=>personRow(item.peer,item.lastMessage?.deletedAt?'Xabar o‘chirildi':item.lastMessage?.content||(item.lastMessage?.attachment?'Biriktirilgan fayl':'Yangi suhbat'),()=>open(item),item.unreadCount)}/>}
-    </>:<KeyboardAvoidingView style={styles.flex} behavior={Platform.OS==='ios'?'padding':undefined}>
-      <View style={[styles.header,{backgroundColor:c.panel,borderColor:c.line}]}>
-        {action('Orqaga',closeChat,busy||recording)}
-        <View style={styles.flex}><Text style={[styles.title,{color:c.text}]} numberOfLines={1}>{name(active.peer)}</Text><Text style={{color:c.muted,fontSize:12}}>{typing||(connected?'Ulangan':'Qayta ulanmoqda…')}</Text></View>
-        {action(chatSearch?'Yopish':'Qidirish',()=>setChatSearch(value=>!value),recording)}
-      </View>
-      {chatSearch?<>
-        <View style={styles.search}><TextInput accessibilityLabel="Suhbat ichidan qidirish" autoFocus value={messageQuery} onChangeText={setMessageQuery} maxLength={100} placeholder="Xabar ichidan qidirish" placeholderTextColor={c.muted} style={fieldStyle}/></View>
-        <FlatList data={matchingMessages} keyExtractor={message=>message.id} keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={searchingMessages?<ActivityIndicator color={c.accent}/>:<Text style={[styles.hint,{color:c.muted}]}>{messageQuery.trim().length<2?'Kamida 2 ta belgi kiriting.':'Mos xabar topilmadi.'}</Text>}
-          renderItem={({item})=><View style={[styles.row,{backgroundColor:c.panel,borderColor:c.line}]}><View style={styles.flex}><Text style={{color:c.text,lineHeight:21}}>{item.content}</Text><Text style={{color:c.muted,fontSize:12}}>{new Date(item.createdAt).toLocaleDateString('uz-UZ')} · {time(item.createdAt)}</Text></View></View>}/>
-      </>:<>
-      <FlatList ref={list} data={messages} keyExtractor={m=>m.id} contentContainerStyle={styles.chat} maintainVisibleContentPosition={{minIndexForVisible:0}}
-        onContentSizeChange={()=>{if(!loadingOlder.current)list.current?.scrollToEnd({animated:false});}}
-        ListHeaderComponent={cursor?action('Oldingi xabarlarni yuklash',()=>void older(),busy):null}
-        ListEmptyComponent={<Text style={[styles.hint,{color:c.muted}]}>Suhbatni birinchi xabar bilan boshlang.</Text>}
-        renderItem={({item:m})=>{
-          const mine=m.senderId===session.user.id;
-          return <View style={[styles.bubble,{backgroundColor:mine?c.mine:c.panel,alignSelf:mine?'flex-end':'flex-start'}]}>
-            {m.replyTo&&!m.deletedAt&&<Text style={[styles.quote,{color:c.muted,borderColor:c.accent}]} numberOfLines={2}>{m.replyTo.deletedAt?'O‘chirilgan xabar':m.replyTo.content||'Biriktirilgan fayl'}</Text>}
-            {!!(m.content||m.deletedAt)&&<Text style={{color:m.deletedAt?c.muted:c.text,fontSize:15,lineHeight:21}}>{m.deletedAt?'Xabar o‘chirildi':m.content}</Text>}
-            {m.attachment&&!m.deletedAt&&action(`Faylni ochish · ${Math.ceil(m.attachment.size/1024)} KB`,()=>void download(m),busy)}
-            <View style={styles.meta}><Text style={{color:c.muted,fontSize:11}}>{time(m.createdAt)} {m.editedAt&&!m.deletedAt?'· tahrirlangan':''} {mine&&m.receipts.some(r=>r.readAt)?'✓✓':''}</Text>{!m.deletedAt&&action('Amallar',()=>setSelected(m))}</View>
-            {!m.deletedAt&&!!m.reactions.length&&<View style={styles.actions}>{reactions.filter(emoji=>m.reactions.some(r=>r.emoji===emoji)).map(emoji=><React.Fragment key={emoji}>{action(`${emoji} ${m.reactions.filter(r=>r.emoji===emoji).length}`,()=>void react(m,emoji),!connected)}</React.Fragment>)}</View>}
-          </View>;
-        }}/>
-      <View style={[styles.composeBox,{borderColor:c.line,backgroundColor:c.panel}]}>
-        {preview&&<View style={[styles.context,{borderColor:c.accent}]}><View style={styles.flex}><Text style={{color:c.accent,fontWeight:'700'}}>{editing?'Tahrirlash':'Javob berish'}</Text><Text style={{color:c.muted}} numberOfLines={1}>{preview.content||'Fayl'}</Text></View>{action('Bekor qilish',()=>{if(editing)setDraft('');setReplyTo(null);setEditing(null);},busy)}</View>}
-        <View style={styles.compose}><TextInput ref={composer} accessibilityLabel="Xabar matni" placeholder="Xabar yozing…" placeholderTextColor={c.muted} value={draft} multiline maxLength={4096}
-          onChangeText={value=>{setDraft(value);socket.current?.volatile.emit('typing:update',{conversationId:active.id,typing:!!value});}} style={[fieldStyle,styles.messageInput]}/>
-          {primary(editing?'Saqlash':'Yuborish',()=>void send(),busy||recording||!connected||!draft.trim())}
+    <View style={styles.frame}>
+      {loading?<ActivityIndicator accessibilityLabel="Hisob yuklanmoqda" style={styles.flex} color={c.accent}/>:!session?
+        <EmailSignIn colors={c} server={server} defaultServer={DEFAULT_SERVER} onServerChange={setServer}
+          start={(origin,email)=>request(origin,'/api/auth/email/mobile/start',undefined,{email})} verify={verifyEmail}/>:!active?<>
+        <View style={styles.inboxHeader}>
+          <View style={styles.brandRow}>
+            <View style={styles.brand}>
+              <Image source={require('./assets/icon.png')} style={styles.logo} accessible={false}/>
+              <Text style={[styles.brandName,{color:c.text}]} numberOfLines={1}>Uzbekgram</Text>
+            </View>
+            {status(connected?'Ulangan':'Ulanmoqda…',connected)}
+          </View>
+          <View style={styles.inboxTitleRow}>
+            <Text accessibilityRole="header" style={[styles.inboxTitle,{color:c.text}]}>{findingPeople?'Qidiruv':'Suhbatlar'}</Text>
+            {findingPeople
+              ? <Button theme={c} label="Qidiruvni yopish" icon="x" iconOnly variant="tonal" onPress={leavePeopleSearch}/>
+              : <Button theme={c} label="Yangi suhbat" icon="edit" iconOnly={width<360||fontScale>1.15} variant="primary" onPress={()=>searchField.current?.focus()}/>}
+          </View>
+          <View style={[styles.searchField,{backgroundColor:c.panel,borderColor:searchFocused?c.accent:c.line}]}>
+            <Icon name="search" color={c.muted}/>
+            <TextInput ref={searchField} accessibilityLabel="Ism yoki username bo‘yicha qidirish" value={query} onChangeText={setQuery}
+              onFocus={()=>setSearchFocused(true)} onBlur={()=>setSearchFocused(false)} autoCapitalize="none" autoCorrect={false}
+              maxLength={80} returnKeyType="search" placeholder="Ism yoki username" placeholderTextColor={c.muted}
+              style={[styles.searchInput,{color:c.text}]}/>
+            {!!query&&<Button theme={c} label="Qidiruv matnini tozalash" icon="x" iconOnly onPress={()=>{setQuery('');searchField.current?.focus();}}/>}
+          </View>
+          {!findingPeople&&<View style={styles.filters}>
+            {[{label:'Barchasi',only:false},{label:unread.length?'O‘qilmagan · '+unread.length:'O‘qilmagan',only:true}].map(({label,only})=>
+              <Pressable key={String(only)} accessibilityRole="button" accessibilityState={{selected:unreadOnly===only}}
+                onPress={()=>setUnreadOnly(only)} style={({pressed})=>[styles.filter,{
+                  backgroundColor:unreadOnly===only||pressed?c.mine:c.panel,borderColor:unreadOnly===only?c.accent:c.line,
+                }]}>
+                <Text style={[styles.filterLabel,{color:unreadOnly===only?c.accent:c.muted}]}>{label}</Text>
+              </Pressable>)}
+          </View>}
         </View>
-        {!editing&&<View style={styles.actions}>{action('Fayl biriktirish',()=>void pickMedia(),busy||recording)}{action(recording?'Ovozni yuborish':'Ovoz yozish',()=>void voice(),busy)}</View>}
+
+        {findingPeople?<FlatList key="people" data={peopleQuery===term?people:[]} keyExtractor={u=>u.id}
+          contentContainerStyle={styles.inboxList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+          ListEmptyComponent={term.length<2?emptyState('search','Odamlarni toping','Ism yoki username’dan kamida 2 ta belgi kiriting.')
+            :searchingPeople?<ActivityIndicator accessibilityLabel="Qidirilmoqda" style={styles.loader} color={c.accent}/>
+            :emptyState('user','Natija topilmadi','Boshqa ism yoki username yozib ko‘ring.')}
+          renderItem={({item})=>personRow(item,'@'+item.username,()=>void start(item))}/>
+          :<FlatList key="conversations" data={visibleConversations} keyExtractor={item=>item.id}
+            contentContainerStyle={styles.inboxList} keyboardShouldPersistTaps="handled"
+            refreshing={refreshing} onRefresh={async()=>{setRefreshing(true);try{await refresh(session);}finally{setRefreshing(false);}}}
+            ListEmptyComponent={inboxLoading?<ActivityIndicator accessibilityLabel="Suhbatlar yuklanmoqda" style={styles.loader} color={c.accent}/>
+              :unreadOnly?emptyState('check-circle','Hamma xabar o‘qilgan','Yangi xabarlar shu yerda ko‘rinadi.')
+              :emptyState('message-circle','Suhbatlar hali yo‘q','Yangi suhbat ochish uchun do‘stingizni qidiring.')}
+            renderItem={({item})=>personRow(item.peer,messageText(item.lastMessage),()=>open(item),item)}/>}
+
+        {!searchFocused&&<View accessibilityRole="tablist" style={[styles.nav,{backgroundColor:c.panel,borderColor:c.line}]}>
+          {navItem('message-circle','Suhbatlar',!findingPeople&&!profile,leavePeopleSearch)}
+          {navItem('search','Qidiruv',findingPeople&&!profile,()=>searchField.current?.focus())}
+          {navItem('user','Profil',!!profile,()=>{Keyboard.dismiss();showProfile();})}
+        </View>}
+      </>:<KeyboardAvoidingView style={styles.flex} behavior={Platform.OS==='ios'?'padding':undefined}>
+        <View style={[styles.chatHeader,{backgroundColor:c.panel,borderColor:c.line}]}>
+          <Button theme={c} label="Suhbatlarga qaytish" icon="arrow-left" iconOnly onPress={closeChat} disabled={busy||recording}/>
+          <Avatar name={name(active.peer)} theme={c} size={40}/>
+          <View style={styles.rowMain}>
+            <Text accessibilityRole="header" style={[styles.chatTitle,{color:c.text}]} numberOfLines={1}>{name(active.peer)}</Text>
+            {status(typing||(connected?'Ulangan':'Ulanmoqda…'),connected)}
+          </View>
+          <Button theme={c} label={chatSearch?'Qidiruvni yopish':'Suhbat ichidan qidirish'} icon={chatSearch?'x':'search'}
+            iconOnly variant="tonal" onPress={toggleChatSearch} disabled={recording}/>
+        </View>
+
+        {chatSearch?<>
+          <View style={[styles.searchField,styles.chatSearchField,{backgroundColor:c.panel,borderColor:c.line}]}>
+            <Icon name="search" color={c.muted}/>
+            <TextInput accessibilityLabel="Xabar matnini qidirish" autoFocus value={messageQuery} onChangeText={setMessageQuery}
+              maxLength={100} placeholder="Xabar ichidan qidirish" placeholderTextColor={c.muted} style={[styles.searchInput,{color:c.text}]}/>
+          </View>
+          <FlatList data={matchingMessages} keyExtractor={message=>message.id} keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.inboxList}
+            ListEmptyComponent={searchingMessages?<ActivityIndicator style={styles.loader} color={c.accent}/>
+              :messageQuery.trim().length<2?emptyState('search','Xabarlarni qidiring','Kamida 2 ta belgi kiriting.')
+              :emptyState('message-square','Xabar topilmadi','Boshqa so‘z bilan qidirib ko‘ring.')}
+            renderItem={({item})=><View style={[styles.row,{backgroundColor:c.panel,borderColor:c.line}]}>
+              <View style={styles.rowMain}>
+                <Text style={[styles.messageText,{color:c.text}]}>{item.content}</Text>
+                <Text style={[styles.timestamp,{color:c.muted}]}>{day(item.createdAt)} · {time(item.createdAt)}</Text>
+              </View>
+            </View>}/>
+        </>:<>
+          <FlatList ref={list} data={messages} keyExtractor={m=>m.id} contentContainerStyle={styles.chat}
+            maintainVisibleContentPosition={{minIndexForVisible:0}} keyboardShouldPersistTaps="handled"
+            onScroll={({nativeEvent:{layoutMeasurement,contentOffset,contentSize}})=>{
+              nearBottom.current=contentSize.height-layoutMeasurement.height-contentOffset.y<112;
+            }}
+            scrollEventThrottle={64}
+            onContentSizeChange={()=>{if(!loadingOlder.current&&nearBottom.current)list.current?.scrollToEnd({animated:false});}}
+            ListHeaderComponent={cursor?<Button theme={c} label="Oldingi xabarlar" icon="chevrons-up" variant="tonal"
+              style={styles.older} onPress={()=>void older()} disabled={busy}/>:null}
+            ListEmptyComponent={historyLoading?<ActivityIndicator style={styles.loader} color={c.accent}/>
+              :emptyState('message-circle','Suhbatni boshlang','Birinchi xabarni yuboring.')}
+            renderItem={({item:m,index})=>{
+              const mine=m.senderId===session.user.id;
+              const dateLabel=day(m.createdAt);
+              const previous=messages[index-1];
+              const newDay=!previous||dateLabel!==day(previous.createdAt);
+              const readReceipt=mine&&m.receipts.some(r=>r.readAt);
+              const delivered=mine&&m.receipts.some(r=>r.deliveredAt);
+              return <View style={styles.messageRow}>
+                {newDay&&<Text style={[styles.day,{color:c.muted,backgroundColor:c.field}]}>{dateLabel}</Text>}
+                <View style={[styles.bubble,mine?styles.mine:styles.theirs,{backgroundColor:mine?c.mine:c.panel,borderColor:mine?c.mine:c.line}]}>
+                  {m.replyTo&&!m.deletedAt&&<Text style={[styles.quote,{color:c.muted,borderColor:c.accent}]} numberOfLines={2}>
+                    {m.replyTo.deletedAt?'O‘chirilgan xabar':m.replyTo.content||'Biriktirilgan fayl'}</Text>}
+                  {!!(m.content||m.deletedAt)&&<Text style={[styles.messageText,{color:m.deletedAt?c.muted:c.text}]}>{messageText(m)}</Text>}
+                  {m.attachment&&!m.deletedAt&&<Button theme={c} label={'Faylni ochish · '+Math.ceil(m.attachment.size/1024)+' KB'}
+                    icon={m.attachment.mime.startsWith('audio/')?'headphones':'file'} variant="tonal" disabled={busy} onPress={()=>void download(m)} style={styles.attachment}/>}
+                  <View style={styles.messageMeta}>
+                    <Text style={[styles.timestamp,{color:c.muted}]}>
+                      {time(m.createdAt)}{m.editedAt&&!m.deletedAt?' · tahrirlangan':''}
+                    </Text>
+                    {mine&&!m.deletedAt&&<Text accessibilityLabel={readReceipt?'O‘qilgan':delivered?'Yetkazilgan':'Yuborilgan'}
+                      style={[styles.timestamp,{color:readReceipt?c.accent:c.muted}]}>{readReceipt||delivered?'✓✓':'✓'}</Text>}
+                    {!m.deletedAt&&<Button theme={c} label="Xabar amallari" icon="more-horizontal" iconOnly onPress={()=>setSelected(m)} style={styles.overflowButton}/>}
+                  </View>
+                  {!m.deletedAt&&!!m.reactions.length&&<View style={styles.reactions}>
+                    {reactions.filter(emoji=>m.reactions.some(r=>r.emoji===emoji)).map(emoji=>
+                      <Button key={emoji} theme={c} label={emoji+' '+m.reactions.filter(r=>r.emoji===emoji).length} variant="tonal"
+                        onPress={()=>void react(m,emoji)} disabled={!connected}/>)}
+                  </View>}
+                </View>
+              </View>;
+            }}/>
+          <View style={[styles.composeBox,{borderColor:c.line,backgroundColor:c.panel}]}>
+            {preview&&<View style={[styles.context,{backgroundColor:c.field,borderColor:c.accent}]}>
+              <View style={styles.rowMain}>
+                <Text style={[styles.contextTitle,{color:c.accent}]}>{editing?'Tahrirlash':'Javob berish'}</Text>
+                <Text style={[styles.rowDetail,{color:c.muted}]} numberOfLines={1}>{messageText(preview)}</Text>
+              </View>
+              <Button theme={c} label="Bekor qilish" icon="x" iconOnly disabled={busy} onPress={()=>{if(editing)setDraft('');setReplyTo(null);setEditing(null);}}/>
+            </View>}
+            {recording&&<View style={[styles.recording,{backgroundColor:c.dangerBg}]}>
+              <Icon name="mic" color={c.danger} size={16}/>
+              <Text accessibilityLiveRegion="polite" style={[styles.contextTitle,{color:c.danger}]}>Ovoz yozilmoqda</Text>
+            </View>}
+            <View style={styles.compose}>
+              {!editing&&<Button theme={c} label="Fayl biriktirish" icon="paperclip" iconOnly variant="tonal"
+                onPress={()=>void pickMedia()} disabled={busy||recording}/>}
+              <TextInput ref={composer} accessibilityLabel="Xabar matni" placeholder="Xabar yozing…" placeholderTextColor={c.muted}
+                value={draft} multiline maxLength={4096} onChangeText={value=>{
+                  setDraft(value);socket.current?.volatile.emit('typing:update',{conversationId:active.id,typing:!!value});
+                }} style={[fieldStyle,styles.messageInput]}/>
+              {!editing&&<Button theme={c} label={recording?'Ovozni yuborish':'Ovoz yozish'} icon={recording?'stop-circle':'mic'}
+                iconOnly variant={recording?'danger':'plain'} onPress={()=>void voice()} disabled={busy}/>}
+              <Button theme={c} label={editing?'Xabarni saqlash':'Xabar yuborish'} icon={editing?'check':'send'}
+                iconOnly variant="primary" onPress={()=>void send()} disabled={busy||recording||!connected||!draft.trim()}/>
+            </View>
+          </View>
+        </>}
+      </KeyboardAvoidingView>}
+
+      {!!notice&&!profile&&<View style={[styles.notice,{backgroundColor:c.panel,borderColor:c.line}]}>
+        <Text accessibilityRole="alert" style={[styles.noticeText,{color:c.text}]}>{notice}</Text>
+        <Button theme={c} label="Xabarni yopish" icon="x" iconOnly onPress={()=>setNotice('')}/>
+      </View>}
+    </View>
+
+    {session&&profile&&<Modal transparent animationType="slide" onRequestClose={()=>{if(!busy)setProfile(null);}}>
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS==='ios'?'padding':undefined}>
+        <Pressable importantForAccessibility="no" style={StyleSheet.absoluteFillObject} onPress={()=>{if(!busy)setProfile(null);}}/>
+        <SafeAreaView edges={['bottom']} style={[styles.sheet,{backgroundColor:c.panel}]}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
+            <View style={styles.sheetHeader}>
+              <Text accessibilityRole="header" style={[styles.sheetTitle,{color:c.text}]}>Mening profilim</Text>
+              <Button theme={c} label="Profilni yopish" icon="x" iconOnly variant="tonal" onPress={()=>setProfile(null)} disabled={busy}/>
+            </View>
+            <View style={[styles.identity,{backgroundColor:c.field}]}>
+              <Avatar name={name(session.user)} theme={c} size={54}/>
+              <View style={styles.rowMain}>
+                <Text style={[styles.personName,{color:c.text}]}>{name(session.user)}</Text>
+                <Text style={[styles.rowDetail,{color:c.muted}]}>@{session.user.username}</Text>
+                {session.user.email&&<Text style={[styles.rowDetail,{color:c.muted}]}>{session.user.email}</Text>}
+              </View>
+            </View>
+            {profileFields.map(({key,label,limit})=><View key={key} style={styles.profileField}>
+              <Text style={[styles.fieldLabel,{color:c.text}]}>{label}</Text>
+              <TextInput accessibilityLabel={label} placeholder={label} placeholderTextColor={c.muted} value={profile[key]}
+                editable={!busy} maxLength={limit} multiline={key==='bio'} onChangeText={value=>setProfile({...profile,[key]:value})}
+                style={[fieldStyle,key==='bio'&&styles.bio]}/>
+            </View>)}
+            {!!notice&&<Text accessibilityRole="alert" style={[styles.hint,{color:c.danger}]}>{notice}</Text>}
+            <Button theme={c} label="Profilni saqlash" icon="check" variant="primary" onPress={()=>void saveProfile()} disabled={!profile.firstName.trim()} busy={busy}/>
+            <View style={[styles.profileSetting,{borderColor:c.line}]}>
+              <Icon name="moon" color={c.accent}/>
+              <Text style={[styles.fieldLabel,styles.rowMain,{color:c.text}]}>Qorong‘i mavzu</Text>
+              <Switch accessibilityLabel="Qorong‘i mavzu" value={dark} onValueChange={changeTheme} trackColor={{true:c.accent,false:c.line}}/>
+            </View>
+            <View style={styles.profileActions}>
+              <Button theme={c} label="Bildirishnomalar" icon="bell" variant="tonal" disabled={busy}
+                onPress={()=>{setProfile(null);void enablePush();}} style={styles.growButton}/>
+              <Button theme={c} label="Hisobdan chiqish" icon="log-out" variant="danger" disabled={busy}
+                onPress={()=>void logout()} style={styles.growButton}/>
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    </Modal>}
+
+    {session&&selected&&<Modal transparent animationType="slide" onRequestClose={()=>setSelected(null)}>
+      <View style={styles.overlay}>
+        <Pressable importantForAccessibility="no" style={StyleSheet.absoluteFillObject} onPress={()=>setSelected(null)}/>
+        <SafeAreaView edges={['bottom']} style={[styles.sheet,{backgroundColor:c.panel}]}>
+          <ScrollView contentContainerStyle={styles.sheetContent}>
+            <View style={styles.sheetHeader}>
+              <Text accessibilityRole="header" style={[styles.sheetTitle,{color:c.text}]}>Xabar amallari</Text>
+              <Button theme={c} label="Xabar amallarini yopish" icon="x" iconOnly variant="tonal" onPress={()=>setSelected(null)}/>
+            </View>
+            <Text numberOfLines={2} style={[styles.messagePreview,{backgroundColor:c.field,color:c.muted}]}>{messageText(selected)}</Text>
+            <View style={styles.reactions}>
+              {reactions.map(emoji=><Button key={emoji} theme={c} label={emoji} variant="tonal" disabled={!connected}
+                onPress={()=>{void react(selected,emoji);setSelected(null);}}/>)}
+            </View>
+            <View style={styles.profileActions}>
+              <Button theme={c} label="Javob berish" icon="corner-up-left" variant="tonal" onPress={()=>{
+                if(editing)setDraft('');setEditing(null);setReplyTo(selected);setSelected(null);
+              }} style={styles.growButton}/>
+              {selected.senderId===session.user.id&&<>
+                {!selected.attachment&&<Button theme={c} label="Tahrirlash" icon="edit-2" variant="tonal" disabled={!connected}
+                  onPress={()=>{setReplyTo(null);setEditing(selected);setDraft(selected.content);setSelected(null);}} style={styles.growButton}/>}
+                <Button theme={c} label="O‘chirish" icon="trash-2" variant="danger" disabled={!connected}
+                  onPress={()=>remove(selected)} style={styles.growButton}/>
+              </>}
+            </View>
+          </ScrollView>
+        </SafeAreaView>
       </View>
-      </>}
-    </KeyboardAvoidingView>}
-    {session&&profile&&<Modal transparent animationType="slide" onRequestClose={()=>setProfile(null)}><View style={styles.overlay}>
-      <View style={[styles.sheet,{backgroundColor:c.panel}]}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
-        <View style={styles.meta}><Text style={[styles.title,{color:c.text}]}>Mening profilim</Text>{action('Yopish',()=>setProfile(null),busy)}</View>
-        <Text style={{color:c.muted}}>@{session.user.username}{session.user.email?` · ${session.user.email}`:''}</Text>
-        <TextInput accessibilityLabel="Ism" placeholder="Ism" placeholderTextColor={c.muted} value={profile.firstName} maxLength={60} onChangeText={firstName=>setProfile({...profile,firstName})} style={fieldStyle}/>
-        <TextInput accessibilityLabel="Familiya" placeholder="Familiya" placeholderTextColor={c.muted} value={profile.lastName} maxLength={60} onChangeText={lastName=>setProfile({...profile,lastName})} style={fieldStyle}/>
-        <TextInput accessibilityLabel="O‘zim haqimda" placeholder="O‘zim haqimda" placeholderTextColor={c.muted} value={profile.bio} maxLength={240} onChangeText={bio=>setProfile({...profile,bio})} style={fieldStyle}/>
-        {!!notice&&<Text accessibilityRole="alert" style={{color:c.text}}>{notice}</Text>}
-        {primary('Profilni saqlash',()=>void saveProfile(),busy||!profile.firstName.trim())}
-        <View style={styles.meta}><Text style={{color:c.text}}>Qorong‘i mavzu</Text><Switch accessibilityLabel="Qorong‘i mavzu" value={dark} onValueChange={setDark}/></View>
-        {action('Bildirishnomalar',()=>{setProfile(null);void enablePush();},busy)}{action('Hisobdan chiqish',()=>void logout(),busy)}
-      </ScrollView></View>
-    </View></Modal>}
-    {session&&selected&&<Modal transparent animationType="slide" onRequestClose={()=>setSelected(null)}><View style={styles.overlay}><View style={[styles.sheet,styles.sheetContent,{backgroundColor:c.panel}]}>
-      <View style={styles.meta}><Text style={[styles.title,{color:c.text}]}>Xabar amallari</Text>{action('Yopish',()=>setSelected(null))}</View>
-      <View style={styles.actions}>{reactions.map(emoji=><React.Fragment key={emoji}>{action(emoji,()=>{void react(selected,emoji);setSelected(null);},!connected)}</React.Fragment>)}</View>
-      {action('Javob berish',()=>{if(editing)setDraft('');setEditing(null);setReplyTo(selected);setSelected(null);})}
-      {selected.senderId===session.user.id&&<>{!selected.attachment&&action('Tahrirlash',()=>{setReplyTo(null);setEditing(selected);setDraft(selected.content);setSelected(null);},!connected)}{action('O‘chirish',()=>remove(selected),!connected)}</>}
-    </View></View></Modal>}
-    {!!notice&&!profile&&<Pressable accessibilityRole="alert" onPress={()=>setNotice('')} style={[styles.notice,{backgroundColor:c.panel,borderColor:c.line}]}><Text style={{color:c.text}}>{notice} ×</Text></Pressable>}
+    </Modal>}
   </SafeAreaView>;
 }
 
 const styles=StyleSheet.create({
-  flex:{flex:1}, header:{paddingHorizontal:16,paddingVertical:12,borderBottomWidth:1,flexDirection:'row',alignItems:'center',gap:12},
-  title:{fontSize:22,fontWeight:'800',letterSpacing:-.4},logo:{width:40,height:40,borderRadius:11},emptyLogo:{width:62,height:62,borderRadius:17},
-  search:{padding:14},input:{minHeight:48,borderWidth:1,borderRadius:12,paddingHorizontal:13,fontSize:16},
-  row:{flexDirection:'row',alignItems:'center',gap:12,padding:13,marginBottom:7,marginHorizontal:14,borderRadius:15,borderWidth:1},
-  avatar:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},personName:{fontSize:16,fontWeight:'700',marginBottom:3},
-  badge:{paddingVertical:4,paddingHorizontal:9,borderRadius:12,fontWeight:'700'},empty:{alignItems:'center',padding:28,gap:13},hint:{textAlign:'center',fontSize:14,lineHeight:21},
-  action:{minHeight:42,justifyContent:'center',paddingHorizontal:6},actionText:{fontWeight:'700',fontSize:14},primary:{borderRadius:12,minHeight:46,paddingHorizontal:14,alignItems:'center',justifyContent:'center',backgroundColor:'#08675e'},primaryText:{color:'#fff',fontWeight:'800'},
-  chat:{padding:14,gap:9,flexGrow:1,justifyContent:'flex-end'},bubble:{paddingHorizontal:12,paddingTop:10,borderRadius:16,maxWidth:'88%',minWidth:126},quote:{borderLeftWidth:2,paddingLeft:8,marginBottom:7,fontSize:13},
-  meta:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},actions:{flexDirection:'row',flexWrap:'wrap',gap:8},
-  composeBox:{borderTopWidth:1,paddingHorizontal:12,paddingTop:10},compose:{flexDirection:'row',gap:8,alignItems:'flex-end'},messageInput:{flex:1,maxHeight:120,paddingVertical:9},context:{borderLeftWidth:3,paddingLeft:8,marginBottom:8,flexDirection:'row',alignItems:'center'},
-  overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'#020f16a0'},sheet:{borderTopLeftRadius:23,borderTopRightRadius:23,maxHeight:'85%'},sheetContent:{padding:20,gap:10},notice:{padding:13,borderWidth:1,borderRadius:12,margin:10},
+  flex:{flex:1},
+  frame:{flex:1,width:'100%',maxWidth:740,alignSelf:'center'},
+  inboxHeader:{paddingHorizontal:18,paddingTop:14,paddingBottom:12,gap:13},
+  brandRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},
+  brand:{flex:1,flexDirection:'row',alignItems:'center',gap:9},
+  logo:{width:34,height:34,borderRadius:11},
+  brandName:{fontSize:17,fontWeight:'800',letterSpacing:-.2,flexShrink:1},
+  status:{flexDirection:'row',alignItems:'center',gap:5,flexShrink:1},
+  dot:{width:6,height:6,borderRadius:3},
+  statusText:{fontSize:12,fontWeight:'600',flexShrink:1},
+  inboxTitleRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'},
+  inboxTitle:{fontSize:34,fontWeight:'800',letterSpacing:-1.1,flexShrink:1},
+  searchField:{borderWidth:1,borderRadius:16,minHeight:52,flexDirection:'row',alignItems:'center',paddingLeft:13,paddingRight:3,gap:8},
+  searchInput:{flex:1,minWidth:0,minHeight:50,fontSize:15,paddingVertical:8,paddingRight:5},
+  filters:{flexDirection:'row',flexWrap:'wrap',gap:7},
+  filter:{minHeight:44,borderWidth:1,borderRadius:23,paddingHorizontal:13,paddingVertical:9,justifyContent:'center'},
+  filterLabel:{fontSize:13,fontWeight:'700'},
+  inboxList:{flexGrow:1,paddingHorizontal:18,paddingBottom:14,gap:7},
+  row:{flexDirection:'row',alignItems:'center',gap:11,minHeight:70,padding:10,borderRadius:17,borderWidth:1},
+  rowMain:{flex:1,minWidth:0,gap:3},
+  personName:{fontSize:16,fontWeight:'700'},
+  rowDetail:{fontSize:14,lineHeight:19},
+  rowAside:{alignItems:'flex-end',gap:4},
+  timestamp:{fontSize:11,fontVariant:['tabular-nums']},
+  badge:{minWidth:23,overflow:'hidden',paddingVertical:3,paddingHorizontal:6,borderRadius:11,fontWeight:'800',textAlign:'center',fontSize:11},
+  empty:{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:18,paddingVertical:30,gap:9},
+  emptyIcon:{width:65,height:65,borderRadius:23,alignItems:'center',justifyContent:'center',marginBottom:5},
+  emptyTitle:{textAlign:'center',fontSize:19,fontWeight:'700'},
+  hint:{textAlign:'center',fontSize:14,lineHeight:21,maxWidth:290},
+  loader:{flex:1,marginVertical:24},
+  nav:{flexDirection:'row',borderTopWidth:1,paddingHorizontal:12,paddingVertical:6,gap:7},
+  navItem:{flex:1,minWidth:0,minHeight:54,alignItems:'center',justifyContent:'center',gap:3,borderRadius:15,paddingHorizontal:4,paddingVertical:5},
+  navLabel:{fontSize:12,fontWeight:'700',textAlign:'center'},
+  chatHeader:{flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:8,paddingVertical:8,borderBottomWidth:1},
+  chatTitle:{fontSize:17,fontWeight:'800'},
+  chatSearchField:{marginHorizontal:18,marginVertical:12},
+  chat:{paddingHorizontal:12,paddingVertical:13,gap:7,flexGrow:1,justifyContent:'flex-end'},
+  older:{alignSelf:'center',marginBottom:4},
+  messageRow:{gap:8},
+  day:{alignSelf:'center',overflow:'hidden',borderRadius:12,fontSize:12,fontWeight:'600',paddingVertical:4,paddingHorizontal:10},
+  bubble:{paddingHorizontal:11,paddingTop:9,borderRadius:19,maxWidth:'89%',minWidth:105,borderWidth:1},
+  mine:{alignSelf:'flex-end',borderBottomRightRadius:6},
+  theirs:{alignSelf:'flex-start',borderBottomLeftRadius:6},
+  quote:{borderLeftWidth:2,paddingLeft:8,marginBottom:7,fontSize:13,lineHeight:18},
+  messageText:{fontSize:15,lineHeight:21},
+  messageMeta:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'flex-end',gap:4},
+  overflowButton:{height:44,minHeight:44,minWidth:44,width:44,marginRight:-6},
+  reactions:{flexDirection:'row',flexWrap:'wrap',gap:6,paddingBottom:7},
+  attachment:{alignSelf:'flex-start',marginTop:6},
+  composeBox:{borderTopWidth:1,paddingHorizontal:9,paddingVertical:8,gap:7},
+  compose:{flexDirection:'row',alignItems:'flex-end',gap:4},
+  input:{minHeight:48,borderWidth:1,borderRadius:13,paddingHorizontal:12,paddingVertical:9,fontSize:16},
+  messageInput:{flex:1,minWidth:0,maxHeight:116,textAlignVertical:'center'},
+  context:{flexDirection:'row',alignItems:'center',borderLeftWidth:3,borderRadius:12,paddingLeft:10,gap:4},
+  contextTitle:{fontSize:13,fontWeight:'700'},
+  recording:{flexDirection:'row',alignItems:'center',gap:8,borderRadius:11,padding:9},
+  overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'#07160DB3'},
+  sheet:{borderTopLeftRadius:28,borderTopRightRadius:28,maxHeight:'92%',width:'100%',maxWidth:570,alignSelf:'center'},
+  sheetContent:{padding:18,gap:12},
+  sheetHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},
+  sheetTitle:{fontSize:24,fontWeight:'800',letterSpacing:-.5,flexShrink:1},
+  identity:{flexDirection:'row',alignItems:'center',gap:12,padding:11,borderRadius:16},
+  profileField:{gap:6},
+  fieldLabel:{fontSize:14,fontWeight:'700'},
+  bio:{minHeight:72,textAlignVertical:'top'},
+  profileSetting:{flexDirection:'row',alignItems:'center',gap:8,borderTopWidth:1,paddingTop:7},
+  profileActions:{flexDirection:'row',flexWrap:'wrap',gap:7},
+  growButton:{flexGrow:1},
+  messagePreview:{borderRadius:13,padding:10,fontSize:14,lineHeight:20},
+  notice:{marginHorizontal:9,marginBottom:6,borderWidth:1,borderRadius:14,paddingLeft:10,flexDirection:'row',alignItems:'center',gap:5},
+  noticeText:{flex:1,fontSize:14,lineHeight:20},
 });
