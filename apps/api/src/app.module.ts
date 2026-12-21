@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { AuthController, AuthGuard, AuthService } from './auth';
 import { GoogleAuthController } from './google-auth';
+import { EmailAuthController, EmailAuthService } from './email-auth';
+import { BrevoMailer } from './brevo';
 import { ChatController, ChatService } from './chat';
 import { ChatGateway } from './gateway';
 import { PrismaModule, PrismaService } from './prisma';
@@ -20,7 +22,7 @@ class HealthController {
 
 @Module({
   imports: [PrismaModule],
-  controllers: [HealthController, AuthController, GoogleAuthController, ChatController, MediaController, PushController],
-  providers: [AuthService, AuthGuard, ChatService, ChatGateway, PushService],
+  controllers: [HealthController, AuthController, GoogleAuthController, EmailAuthController, ChatController, MediaController, PushController],
+  providers: [AuthService, AuthGuard, EmailAuthService, BrevoMailer, ChatService, ChatGateway, PushService],
 })
 export class AppModule {}

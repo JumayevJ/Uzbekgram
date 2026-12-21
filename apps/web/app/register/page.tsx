@@ -1,4 +1,2 @@
-import AuthForm from '../../components/AuthForm';
-export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
-  return <AuthForm mode="register" googleStatus={(await searchParams).google} />;
-}
+import EmailAuthForm from '../../components/EmailAuthForm';
+export default function RegisterPage() { return <EmailAuthForm />; }

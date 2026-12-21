@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import { createHash, randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { CodeChallengeMethod, OAuth2Client } from 'google-auth-library';
-import { AuthService, cookieFromHeader, requireBetaInvite, setSessionCookie } from './auth';
+import { AuthService, cookieFromHeader, rejectLegacySignIn, requireBetaInvite, setSessionCookie } from './auth';
 import { PrismaService } from './prisma';
 
 const cookieName = 'uzbekgram_google_state';
@@ -15,6 +15,7 @@ const isToken = (value: unknown): value is string => typeof value === 'string' &
 const cookieOptions = () => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: callbackPath });
 
 function config() {
+  rejectLegacySignIn();
   const id = process.env.GOOGLE_CLIENT_ID;
   const secret = process.env.GOOGLE_CLIENT_SECRET;
   const webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:3000';
@@ -134,6 +135,7 @@ export class GoogleAuthController {
 
   @Post('mobile/exchange')
   async exchange(@Body() input: Record<string, unknown>) {
+    rejectLegacySignIn();
     const ticket = input?.ticket;
     const verifier = input?.verifier;
     if (!isToken(ticket) || !isToken(verifier)) throw new BadRequestException('Google ilova so‘rovi noto‘g‘ri.');

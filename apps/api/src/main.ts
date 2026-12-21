@@ -20,7 +20,7 @@ async function bootstrap() {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && req.headers.origin && req.headers.origin !== origin) {
       return next(new BadRequestException('Invalid request origin'));
     }
-    if (req.method === 'POST' && ['/api/auth/login', '/api/auth/register', '/api/auth/mobile/login', '/api/auth/mobile/register', '/api/auth/google/start', '/api/auth/google/mobile/exchange'].includes(req.path)) {
+    if (req.method === 'POST' && ['/api/auth/login', '/api/auth/register', '/api/auth/mobile/login', '/api/auth/mobile/register', '/api/auth/google/start', '/api/auth/google/mobile/exchange', '/api/auth/email/start', '/api/auth/email/mobile/start', '/api/auth/email/verify', '/api/auth/email/mobile/verify'].includes(req.path)) {
       const key = `${req.socket.remoteAddress ?? 'unknown'}:${req.path.replace('/mobile/', '/')}`;
       const now = Date.now();
       const recent = (attempts.get(key) ?? []).filter(t => now - t < 5 * 60_000);

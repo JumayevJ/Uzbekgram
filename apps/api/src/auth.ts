@@ -29,6 +29,10 @@ export function requireBetaInvite(code: unknown) {
   }
 }
 
+export function rejectLegacySignIn() {
+  if (process.env.EMAIL_OTP_ONLY === '1') throw new ForbiddenException('Email orqali kelgan kod bilan kiring.');
+}
+
 export type GoogleIdentity = { subject: string; email: string; firstName: string; lastName: string };
 export function cookieFromHeader(header: string | undefined, name = SID): string | undefined {
   return header?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -40,6 +44,7 @@ export class AuthService {
   constructor(private readonly prisma: PrismaService) {}
 
   async register(input: any): Promise<PublicUser> {
+    rejectLegacySignIn();
     if (!input || typeof input !== 'object') throw new BadRequestException('Invalid request');
     requireBetaInvite(input.inviteCode);
     const email = String(input.email ?? '').trim().toLowerCase();
@@ -61,12 +66,13 @@ export class AuthService {
   }
 
   async login(input: any): Promise<{ user: PublicUser; token: string }> {
+    rejectLegacySignIn();
     const identity = String(input?.identity ?? '').trim().toLowerCase();
     const password = input?.password;
     if (!identity || identity.length > 254 || typeof password !== 'string' || password.length > 128) throw new UnauthorizedException('Invalid credentials');
     const account = await this.prisma.user.findFirst({ where: { OR: [{ email: identity }, { username: identity }] } });
     // Keep the failure message identical regardless of account existence.
-    if (!account || !(await argon2.verify(account.passwordHash, password))) throw new UnauthorizedException('Invalid credentials');
+    if (!account?.passwordHash || !(await argon2.verify(account.passwordHash, password))) throw new UnauthorizedException('Invalid credentials');
     return this.issueSession(account.id);
   }
 

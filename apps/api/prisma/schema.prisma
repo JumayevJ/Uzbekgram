@@ -8,13 +8,14 @@ datasource db {
 }
 
 model User {
+  emailVerifiedAt DateTime?
   googleSubject  String?              @unique
   id           String               @id @default(uuid()) @db.Uuid
   email        String               @unique
   username     String               @unique
   firstName    String
   lastName     String               @default("")
-  passwordHash String
+  passwordHash String?
   bio          String               @default("")
   avatarUrl    String?
   lastSeen     DateTime?
@@ -25,6 +26,26 @@ model User {
   messages     Message[]
   reactions    MessageReaction[]
   receipts     MessageReceipt[]
+}
+
+model EmailOtpAttempt {
+  id          String   @id
+  email       String
+  channel     String
+  codeDigest  String
+  attempts    Int      @default(0)
+  expiresAt   DateTime
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+model EmailOtpLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model GoogleAuthAttempt {

@@ -1,5 +1,12 @@
 # Uzbekgram — closed beta progress
 
+## Email sign-in and Android interface
+
+- The rollout branch replaces the registration and login screens with one email and six-digit-code flow. A verified new email creates an account; a verified existing email keeps the same user ID and chat history and revokes that account's first-time legacy sessions. Database migrations remain additive. The email-only flag disables invite, password, and Google sign-in routes when enabled.
+- Android now exposes conversation search, profile editing, replies, owner-only edit/delete, reactions, and labeled file and voice controls. The inbox explains how to start a conversation and shows unread counts. No new push provider was enabled.
+- Verified API and web builds, seven isolated PostgreSQL migrations, structure checks, real API/Socket.IO messaging and media, existing Google regression, and the email-code API scenario using a simulated Brevo response. Desktop and mobile Chromium tests passed, including the revamped email form. Android TypeScript checks passed. An actual phone and live email delivery have not been verified.
+- Render rollout is pending a verified Brevo sender and private API key. Deployment uses HTTPS delivery and requires no paid hosting upgrade. The running service and its records were left in place. See `deploy/README.md`.
+
 ## Mobile branding
 
 - Added the Uzbekgram chat mark to the mobile sign-in and registration screens and the Expo app icon. Android uses separate adaptive and themed layers from `mobile/assets`.

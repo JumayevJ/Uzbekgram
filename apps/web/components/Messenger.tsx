@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import Avatar from './Avatar';
 import { api, API_BASE, Conversation, Message, User } from '../lib/api';
-import { googleMessage, openGoogle } from '../lib/google';
 
 const REACTIONS = ['👍','❤️','😂','🔥','😮','😢'];
 type ReactionEvent = { messageId: string; conversationId: string; userId: string; emoji: string | null };
@@ -34,7 +33,7 @@ function MessageStatus({ message }: { message: Message }) {
     : <Check size={15} aria-label="Yuborildi" />;
 }
 
-export default function Messenger({ googleStatus }: { googleStatus?: string }) {
+export default function Messenger() {
   const router = useRouter();
   const [me, setMe] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -67,7 +66,7 @@ export default function Messenger({ googleStatus }: { googleStatus?: string }) {
   const [profile, setProfile] = useState({ firstName: '', lastName: '', bio: '' });
   const [profileBusy, setProfileBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [notice, setNotice] = useState(googleMessage(googleStatus));
+  const [notice, setNotice] = useState('');
   const socketRef = useRef<Socket | null>(null);
   const activeRef = useRef<string | null>(null);
   const listEndRef = useRef<HTMLDivElement | null>(null);
@@ -473,11 +472,6 @@ export default function Messenger({ googleStatus }: { googleStatus?: string }) {
       <div className="profile-identity"><Avatar user={me} size="large" /><strong>{nameOf(me)}</strong><span>@{me.username}</span></div>
       <form onSubmit={saveProfile} className="profile-fields"><label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label><label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label><label>Bio<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label><button className="button-primary" disabled={profileBusy} type="submit">{profileBusy ? 'Saqlanmoqda...' : 'O‘zgarishlarni saqlash'}</button></form>
       <div className="profile-notice"><CircleHelp size={15} /> Email: {me.email}</div>
-      <button className="button-google" disabled={profileBusy} onClick={async () => {
-        setProfileBusy(true);
-        try { await openGoogle('link'); }
-        catch (error) { setProfileBusy(false); setNotice(getError(error)); }
-      }}>Google hisobini ulash</button>
       <button className="logout-row" onClick={logout}><LogOut size={17} /> Akkauntdan chiqish</button>
     </div></div>}
   </main>;

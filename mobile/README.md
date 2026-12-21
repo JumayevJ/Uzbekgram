@@ -1,5 +1,7 @@
 # Uzbekgram mobile (Android / iOS)
 
+The email-code Android update shares one sign-in and registration screen. The app uses the configured HTTPS server and shows a resend timer, inbox guidance and a server reset. The inbox exposes **Suhbat boshlash**, search and **Profil**. In a conversation, **Amallar** offers reactions, replies, and editing or deleting your own messages. File attachments and voice recording have labeled controls. This build requires the server's email-code rollout to be active.
+
 This Expo React Native application uses the same API and PostgreSQL data as the web app. It is not a WebView.
 
 ## Android test APK

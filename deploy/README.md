@@ -1,5 +1,15 @@
 # Uzbekgram closed beta — Render + Neon
 
+## Email-code rollout
+
+The upcoming web and Android builds use a six-digit email code for sign-in and registration. Before deploying these builds, register and verify a sender in Brevo, then configure `BREVO_API_KEY`, `BREVO_FROM_EMAIL` and `EMAIL_OTP_SECRET` on the existing Render service. Generate the OTP secret locally with `openssl rand -hex 32`, and keep it in Render. Use a verified sender allowed by your Brevo account. Brevo receives OTP delivery requests over HTTPS, so this needs no paid Render instance. The optional `EMAIL_OTP_DAILY_LIMIT` defaults to 100 messages. Codes expire in five minutes. The API enforces resend and attempt limits.
+
+Once those settings are in place, set `EMAIL_OTP_ONLY=1` and deploy the matching code. In this mode the startup script does not require a beta invite, and the legacy password, Google and invitation endpoints cannot issue sessions. Confirm actual delivery to a test inbox and verify the code on the site before releasing the matching APK. A user who verifies the email already on an account keeps the same profile and chat history. First-time email verification revokes that account's previous sessions, including active sockets. An older Android build must be updated before it can sign in again.
+
+See [Brevo sender setup](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email) and [transactional email API](https://developers.brevo.com/reference/send-transac-email).
+
+## Previous deployment procedure
+
 This deployment is for trusted test accounts only. It is not a production release. Do not publish credentials, invite codes, real personal messages or third-party media in this beta.
 
 The existing Free service is [uzbekgram-beta.onrender.com](https://uzbekgram-beta.onrender.com). Manage its secrets under **Environment** in the [Render dashboard](https://dashboard.render.com/web/srv-dck1g9ugekts739lrcc0). The setup below also documents how the service and database are linked.
@@ -39,7 +49,7 @@ Free plans have quotas, cold starts and service restarts. Do not use this closed
 
 Docker runtime CI builds the deployment container and runs an isolated PostgreSQL scenario covering beta invitations, secure cookies and WebSocket messaging. Hosted HTTPS readiness and WebSocket authentication rejection were verified. The live beta database is not used for automated message tests.
 
-## Google sign-in
+## Previous Google sign-in configuration
 
 In Google Auth Platform, configure the beta audience and create a **Web application** OAuth client. Add `https://uzbekgram-beta.onrender.com/api/auth/google/callback` as its exact authorized redirect URI. While the app is in Google's testing mode, add the beta participants to the allowed audience where required. The app requests `openid`, `email` and `profile`.
 

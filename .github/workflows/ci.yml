@@ -53,6 +53,8 @@ jobs:
         run: UZBEKGRAM_LIVE_TEST=1 npm run check:live
       - name: Google authentication integration test
         run: UZBEKGRAM_GOOGLE_TEST=1 node --test tests/google-auth.test.mjs
+      - name: Email verification integration test
+        run: UZBEKGRAM_EMAIL_TEST=1 node --test tests/email-auth.test.mjs
       - name: Install Chromium
         run: npx playwright-core install --with-deps chromium
       - name: Start web
