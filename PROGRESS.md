@@ -1,4 +1,12 @@
-# Uzbekgram — milestone 5 (2026-12-20)
+# Uzbekgram — closed beta progress
+
+## Hosted Render + Neon beta
+
+- The existing Render Free service is live at [uzbekgram-beta.onrender.com](https://uzbekgram-beta.onrender.com). The [Render deploy](https://dashboard.render.com/web/srv-dck1g9ugekts739lrcc0/deploys/dep-dckdlgt9el5s73ccs2jg) for `d2487aa` succeeded. Render holds the pooled app URL, the direct migration URL and the registration invite secret. Expo push remains disabled.
+- Neon PostgreSQL 16.16 reports all five Prisma migrations applied with no rollbacks. Subsequent service startup reported no pending migrations. No migration file changed.
+- The initial deployment stopped before startup because `DATABASE_URL` was missing. After configuring it, the next deployment applied the migrations but could not execute Caddy. The container now installs Caddy without the inherited privileged port capability and keeps the non-root runtime user.
+- Hosted HTTPS smoke checks passed for `/api/ready`, `/login`, and unauthenticated HTTP and Socket.IO rejection. Authenticated real-time message delivery, persistence, isolation and native bearer/media handling passed using a separate local PostgreSQL test cluster. The [container CI](https://github.com/JumayevJ/Uzbekgram/actions/runs/50754906269) also passed with the same Docker image, capabilities dropped, and a separate database. No test accounts or messages were written to the hosted database.
+- Android TypeScript and Expo export passed. The [Android APK build](https://github.com/JumayevJ/Uzbekgram/actions/runs/50754641992) checked that the final APK bundle contains the Render origin and uploaded [Uzbekgram-Android](https://github.com/JumayevJ/Uzbekgram/actions/runs/50754641992/artifacts/17417458728). The Actions artifact is retained for 14 days. Physical device installation and push delivery remain unverified.
 
 ## Implemented and verified on temporary PostgreSQL 16.16
 - Original authentication, user discovery, private conversations, message send and persistence.
@@ -41,7 +49,7 @@
 
 ## Limitations
 - Docker engine unavailable in this workspace; used local temporary PostgreSQL instead, so Docker Compose itself remains untested.
-- No public deployment, no E2EE, no distributed socket adapter or production-scale abuse controls.
+- The hosted service is for the invitation-only beta. The app has no E2EE, distributed socket adapter or production-scale abuse controls.
 - Groups, channels, forwarding, saved messages and indexed full-text search not yet implemented. Search results are capped at 50; no jump-to-message or search pagination. Reactions support six emojis and one per user per message.
 
 ## Next tasks

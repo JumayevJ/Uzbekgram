@@ -22,10 +22,10 @@ An original Telegram-inspired web messaging platform built with **Next.js, NestJ
 
 ## Native mobile app
 
-See [mobile/README.md](mobile/README.md). Expo React Native Android/iOS source with native bearer sessions, real-time text, file picker, voice recording, and optional push configuration. Android APK workflow is configured; a successful test APK and physical device tests are pending. The app needs an accessible HTTPS Uzbekgram server. No public deployment is included.
+See [mobile/README.md](mobile/README.md) for the Expo app and Android test APK. The beta build preloads the hosted HTTPS server. Physical device testing is still pending.
 
 ## Hosted closed beta
-See [deploy/README.md](deploy/README.md) for Render Free + Neon setup. The required beta invitation secret prevents unrestricted account creation on the hosted test instance. The one-origin HTTPS container preserves REST, web cookies and Socket.IO. No paid or live hosting has been provisioned through this repository.
+The [hosted closed beta](https://uzbekgram-beta.onrender.com) uses Render Free and the existing Neon database. A private invitation code is required for registration. Web, REST and Socket.IO share the same HTTPS origin. See [deploy/README.md](deploy/README.md) for the setup.
 
 ## Requirements
 
