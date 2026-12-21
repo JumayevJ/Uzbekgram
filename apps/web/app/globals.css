@@ -23,6 +23,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .auth-card h1 { margin: 0; font-size: 27px; text-align: center; letter-spacing: -.9px; }
 .auth-card p { margin: 10px 0 30px; color: #a7baca; font-size: 13px; line-height: 1.65; text-align: center; }
 .auth-form { display: flex; flex-direction: column; gap: 17px; }
+.button-google { min-height: 45px; border: 1px solid #8a9bac; border-radius: 12px; background: transparent; color: inherit; font-weight: 700; padding: 10px 14px; cursor: pointer; }
+.button-google:hover:not(:disabled) { border-color: #239fdf; }
+.button-google:disabled { opacity: .65; cursor: wait; }
 .field, .profile-fields label { display: flex; flex-direction: column; gap: 8px; color: #c8d7e5; font-size: 12px; font-weight: 600; }
 .field input, .profile-fields input, .profile-fields textarea { height: 45px; border: 1px solid #334557; border-radius: 11px; padding: 0 14px; color: #eaf6ff; background: #152637; outline: none; width: 100%; transition: border-color .18s; }
 .field input:focus, .profile-fields input:focus, .profile-fields textarea:focus { border-color: #35aae9; }

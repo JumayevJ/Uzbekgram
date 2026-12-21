@@ -3,12 +3,14 @@ import {ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, 
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
+import * as WebBrowser from 'expo-web-browser';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import {useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync} from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 import {io, Socket} from 'socket.io-client';
+import {serverUrl} from './server-url';
 
 type User = {id:string; username:string; firstName:string; lastName:string};
 type Reaction = {userId:string; emoji:string};
@@ -16,20 +18,26 @@ type Message = {attachment?:{mime:string;size:number}|null;id:string; clientId:s
 type Conversation = {id:string;peer:User|null;lastMessage:Message|null;unreadCount:number};
 type Session={server:string;token:string;user:User};
 const SESSION_KEY='uzbekgram-session-v1';
+const DEFAULT_SERVER=process.env.EXPO_PUBLIC_API_URL||'https://uzbekgram-beta.onrender.com';
+const GOOGLE_RETURN='uzbekgram://google-auth';
 const name=(u:User|null)=>u ? [u.firstName,u.lastName].filter(Boolean).join(' ')||u.username : 'Suhbat';
 const time=(date:string)=>new Date(date).toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'});
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Xatolik yuz berdi';
-export function serverUrl(raw:string) {
-  const url=new URL(raw.trim());
-  if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) throw new Error('Server manzilini to‘liq kiriting (yo‘lsiz).');
-  if (url.protocol!=='https:' && !(__DEV__ && url.protocol==='http:')) throw new Error('HTTPS server manzili kerak.');
-  return url.origin;
-}
 async function request<T>(server:string,path:string,token?:string,body?:unknown):Promise<T>{
-  const result=await fetch(server+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  const json=await result.json().catch(()=>null);
-  if(!result.ok) throw Object.assign(new Error(typeof json?.message==='string'?json.message:'Server xatosi ('+result.status+')'),{status:result.status});
-  return json as T;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 75_000);
+  try {
+    const result=await fetch(server+path,{signal:controller.signal,method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const json=await result.json().catch(()=>null);
+    if(!result.ok || json===null) {
+      const message = typeof json?.message === 'string' ? json.message : `Uzbekgram serveridan yaroqli javob kelmadi (${result.status}).`;
+      throw Object.assign(new Error(message==='Beta invitation code required'?'Beta taklif kodini kiriting.':message),{status:result.status});
+    }
+    return json as T;
+  } catch (error) {
+    if (controller.signal.aborted || error instanceof TypeError) throw new Error('Serverga ulanib bo‘lmadi. Internetni tekshiring yoki birozdan keyin qayta urinib ko‘ring.');
+    throw error;
+  } finally { clearTimeout(timeout); }
 }
 const themes={
   dark:{bg:'#0b1721',panel:'#132633',field:'#1c3443',text:'#ecf6fa',muted:'#a0b8c6',line:'#2c4655',accent:'#40b9b0',mine:'#1c625e'},
@@ -44,7 +52,8 @@ function Messenger() {
   const c=dark?themes.dark:themes.light;
   const [session,setSession]=useState<Session|null>(null);
   const [loading,setLoading]=useState(true);
-  const [server,setServer]=useState(process.env.EXPO_PUBLIC_API_URL||'');
+  const [server,setServer]=useState(DEFAULT_SERVER);
+  const [showServer,setShowServer]=useState(false);
   const [register,setRegister]=useState(false);
   const [inviteCode,setInviteCode]=useState('');
   const [identity,setIdentity]=useState('');
@@ -78,21 +87,43 @@ function Messenger() {
       const s:Session=JSON.parse(saved);
       setServer(s.server);
       try{
-        const result=await request<{user:User}>(serverUrl(s.server),'/api/auth/me',s.token);
+        const result=await request<{user:User}>(serverUrl(s.server,__DEV__),'/api/auth/me',s.token);
         setSession({...s,user:result.user});
       }catch(e){
-        if((e as {status?:number}).status===401)await SecureStore.deleteItemAsync(SESSION_KEY);
+        if((e as {status?:number}).status===401){await SecureStore.deleteItemAsync(SESSION_KEY);setServer(DEFAULT_SERVER);}
         setNotice(errorText(e));
       }
     }).catch(e=>setNotice(errorText(e))).finally(()=>setLoading(false));
   },[]);
   useEffect(()=>{sessionRef.current=session;},[session]);
-  const auth=async()=>{
+  const auth=async(google=false)=>{
     if(busy)return;
     setBusy(true);setNotice('');
     try{
-      const url=serverUrl(server);
-      const data=await request<{token:string;user:User}>(url,'/api/auth/mobile/'+(register?'register':'login'),undefined,register?{username:identity,email,firstName,password,inviteCode}:{identity,password});
+      const url=serverUrl(server||DEFAULT_SERVER,__DEV__);
+      let data: {token:string;user:User};
+      if (google) {
+        const verifier = Array.from(await Crypto.getRandomBytesAsync(32), byte => byte.toString(16).padStart(2,'0')).join('');
+        const challenge = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier);
+        const start = await request<{url:string}>(url,'/api/auth/google/start',undefined,{channel:'mobile',intent:register?'register':'login',inviteCode,challenge});
+        const browserUrl = new URL(start.url);
+        if (browserUrl.origin !== url || browserUrl.pathname !== '/api/auth/google/open') throw new Error('Google kirish manzili tasdiqlanmadi.');
+        const returned = await WebBrowser.openAuthSessionAsync(start.url,GOOGLE_RETURN);
+        if (returned.type !== 'success') throw new Error('Google orqali kirish bekor qilindi.');
+        const redirect = new URL(returned.url);
+        if (redirect.protocol !== 'uzbekgram:' || redirect.hostname !== 'google-auth') throw new Error('Google javobi tasdiqlanmadi.');
+        const ticket = redirect.searchParams.get('ticket');
+        if (!ticket) {
+          const status = redirect.searchParams.get('google');
+          if (status==='existing') throw new Error('Eski hisobga parol bilan kiring va web profilda Google hisobini ulang.');
+          if (status==='register') throw new Error('Bu Google hisobi bilan avval ro‘yxatdan o‘ting.');
+          throw new Error('Google orqali kirish amalga oshmadi. Qayta urinib ko‘ring.');
+        }
+        data = await request(url,'/api/auth/google/mobile/exchange',undefined,{ticket,verifier});
+      } else {
+        data=await request(url,'/api/auth/mobile/'+(register?'register':'login'),undefined,register?{username:identity,email,firstName,password,inviteCode}:{identity,password});
+      }
+      if (!data?.token || !data.user) throw new Error('Server kirish uchun yaroqli javob qaytarmadi.');
       const s={server:url,token:data.token,user:data.user};
       await SecureStore.setItemAsync(SESSION_KEY,JSON.stringify(s));
       setPassword('');setInviteCode('');setSession(s);
@@ -249,8 +280,12 @@ function Messenger() {
   return <SafeAreaView style={{flex:1,backgroundColor:c.bg}}><StatusBar barStyle={dark?'light-content':'dark-content'}/>
     {loading?<ActivityIndicator style={{flex:1}} color={c.accent}/>:!session?<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.auth}>
       <Text style={[styles.brand,{color:c.accent}]}>uzbekgram.</Text><Text style={[styles.title,{color:c.text}]}>{register?'Hisob yaratish':'Xush kelibsiz'}</Text>
-      {input('HTTPS server manzili',server,setServer)}{register&&input('Ism',firstName,setFirstName)}{register&&input('Elektron pochta',email,setEmail)}{input(register?'Username':'Username yoki email',identity,setIdentity)}{input('Parol',password,setPassword,true)}{register&&input('Beta taklif kodi (kerak bo‘lsa)',inviteCode,setInviteCode,true)}
+      {register&&input('Beta taklif kodi (kerak bo‘lsa)',inviteCode,setInviteCode,true)}
+      {button(register?'Google bilan ro‘yxatdan o‘tish':'Google orqali kirish',()=>void auth(true),busy)}
+      {register&&input('Ism',firstName,setFirstName)}{register&&input('Elektron pochta',email,setEmail)}{input(register?'Username':'Username yoki email',identity,setIdentity)}{input('Parol',password,setPassword,true)}
       {button(busy?'Kuting…':register?'Ro‘yxatdan o‘tish':'Kirish',()=>void auth(),busy)}
+      <Pressable accessibilityRole="button" accessibilityState={{expanded:showServer}} onPress={()=>setShowServer(!showServer)}><Text style={{color:c.accent,paddingVertical:8}}>Server sozlamalari</Text></Pressable>
+      {showServer&&<>{input('HTTPS server manzili',server,setServer)}<Pressable accessibilityRole="button" onPress={()=>{setServer(DEFAULT_SERVER);setNotice('');}}><Text style={{color:c.accent,paddingVertical:8}}>Standart manzilni tiklash</Text></Pressable></>}
       <Pressable onPress={()=>{setRegister(v=>!v);setNotice('');}}><Text style={{color:c.accent,textAlign:'center',padding:10}}>{register?'Hisobingiz bormi? Kirish':'Yangi hisob yaratish'}</Text></Pressable>
     </ScrollView>:!active?<>{header('Uzbekgram',connected?'Ulangan':'Qayta ulanmoqda…')}
       <View style={styles.listSearch}>{input('Do‘stlarni qidiring',query,setQuery)}</View>

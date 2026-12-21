@@ -2,6 +2,7 @@
   "expo": {
     "name": "Uzbekgram",
     "slug": "uzbekgram",
+    "scheme": "uzbekgram",
     "version": "0.4.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",

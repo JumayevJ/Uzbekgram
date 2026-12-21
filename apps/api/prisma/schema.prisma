@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  googleSubject  String?              @unique
   id           String               @id @default(uuid()) @db.Uuid
   email        String               @unique
   username     String               @unique
@@ -24,6 +25,26 @@ model User {
   messages     Message[]
   reactions    MessageReaction[]
   receipts     MessageReceipt[]
+}
+
+model GoogleAuthAttempt {
+  stateHash       String   @id
+  verifier        String
+  nonce           String
+  intent          String
+  channel         String
+  mobileChallenge String?
+  linkUserId      String?  @db.Uuid
+  expiresAt       DateTime
+  @@index([expiresAt])
+}
+
+model GoogleMobileTicket {
+  ticketHash      String   @id
+  userId          String   @db.Uuid
+  mobileChallenge String
+  expiresAt       DateTime
+  @@index([expiresAt])
 }
 
 model Session {

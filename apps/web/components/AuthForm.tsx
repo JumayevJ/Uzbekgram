@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, LockKeyhole, Mail, MessageCircleMore, UserRound } from 'lucide-react';
 import { api } from '../lib/api';
+import { googleMessage, openGoogle } from '../lib/google';
 
-export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
+export default function AuthForm({ mode, googleStatus }: { mode: 'login' | 'register'; googleStatus?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(googleMessage(googleStatus));
   const [form, setForm] = useState({ firstName: '', lastName: '', username: '', email: '', identity: '', password: '', inviteCode: '' });
   const register = mode === 'register';
   async function submit(event: FormEvent) {
@@ -24,6 +25,15 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       router.replace('/chat'); router.refresh();
     } catch (err) { setError(err instanceof Error ? err.message : 'Kutilmagan xatolik'); }
     finally { setBusy(false); }
+  }
+  async function google() {
+    setError(''); setBusy(true);
+    try { await openGoogle(mode, register ? form.inviteCode : undefined); }
+    catch (err) {
+      const message = err instanceof Error ? err.message : 'Google orqali kirish amalga oshmadi.';
+      setError(message === 'Beta invitation code required' ? 'Google orqali ro‘yxatdan o‘tish uchun beta taklif kodini kiriting.' : message);
+      setBusy(false);
+    }
   }
   const field = (key: keyof typeof form, label: string, type = 'text', placeholder = '', required = true) => (
     <label className="field" key={key}><span>{label}</span>
@@ -46,6 +56,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         {field('password', 'Parol', 'password', 'Kamida 8 ta belgi')}
         {register && field('inviteCode', 'Beta taklif kodi (kerak bo‘lsa)', 'password', 'Taklif kodi', false)}
         {error && <div role="alert" className="form-error">{error}</div>}
+        <button className="button-google full-width" disabled={busy} type="button" onClick={google}>{register ? 'Google bilan ro‘yxatdan o‘tish' : 'Google orqali kirish'}</button>
         <button className="button-primary full-width" disabled={busy} type="submit">{busy ? 'Tekshirilmoqda...' : register ? 'Hisob yaratish' : 'Kirish'} <ArrowRight size={17} /></button>
       </form>
       <div className="auth-switch">{register ? 'Akkauntingiz bormi?' : 'Akkauntingiz yo‘qmi?'} <Link href={register ? '/login' : '/register'}>{register ? 'Kirish' : 'Ro‘yxatdan o‘tish'}</Link></div>

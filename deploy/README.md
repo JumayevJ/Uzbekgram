@@ -38,3 +38,9 @@ Caddy routes REST and Socket.IO to the internal Nest process and other routes to
 Free plans have quotas, cold starts and service restarts. Do not use this closed beta for production or sensitive messages. See [Render free service limits](https://render.com/docs/free) and [Neon plans](https://neon.com/docs/introduction/plans). Render free PostgreSQL expires, so this blueprint deliberately does not create a Render database. Monitor Neon limits and back up test data before changing infrastructure.
 
 Docker runtime CI builds the deployment container and runs an isolated PostgreSQL scenario covering beta invitations, secure cookies and WebSocket messaging. Hosted HTTPS readiness and WebSocket authentication rejection were verified. The live beta database is not used for automated message tests.
+
+## Google sign-in
+
+In Google Auth Platform, configure the beta audience and create a **Web application** OAuth client. Add `https://uzbekgram-beta.onrender.com/api/auth/google/callback` as its exact authorized redirect URI. While the app is in Google's testing mode, add the beta participants to the allowed audience where required. The app requests `openid`, `email` and `profile`.
+
+In the existing Render service, store `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as private environment values, then deploy. Leave `GOOGLE_CALLBACK_ORIGIN` unset on the single-origin Render service. The Android APK uses the same server-side Google client and opens the system browser. It does not store the client secret. New accounts still require a beta invitation. Users with an existing password account can sign in and choose **Google hisobini ulash** in their web profile to keep their account and conversations.

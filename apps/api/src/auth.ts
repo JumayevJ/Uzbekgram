@@ -1,6 +1,6 @@
 import {
   BadRequestException, Body, CanActivate, Controller, ExecutionContext,
-  Get, Injectable, Post, Req, Res, UnauthorizedException, ForbiddenException, UseGuards,
+  ConflictException, Get, Injectable, Post, Req, Res, UnauthorizedException, ForbiddenException, UseGuards,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { EventEmitter } from 'node:events';
@@ -16,6 +16,20 @@ const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const secure = () => process.env.NODE_ENV === 'production';
 const cookieSettings = () => ({ httpOnly: true as const, secure: secure(), sameSite: 'lax' as const, path: '/' });
 const hashToken = (value: string) => createHash('sha256').update(value).digest('hex');
+export function setSessionCookie(response: Response, token: string) {
+  response.cookie(SID, token, { ...cookieSettings(), maxAge: MAX_AGE_MS });
+}
+
+export function requireBetaInvite(code: unknown) {
+  const invite = process.env.BETA_INVITE_CODE;
+  if (!invite) return;
+  const supplied = typeof code === 'string' && code.length <= 256 ? code : '';
+  if (!timingSafeEqual(Buffer.from(hashToken(invite)), Buffer.from(hashToken(supplied)))) {
+    throw new ForbiddenException('Beta invitation code required');
+  }
+}
+
+export type GoogleIdentity = { subject: string; email: string; firstName: string; lastName: string };
 export function cookieFromHeader(header: string | undefined, name = SID): string | undefined {
   return header?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1);
 }
@@ -27,13 +41,7 @@ export class AuthService {
 
   async register(input: any): Promise<PublicUser> {
     if (!input || typeof input !== 'object') throw new BadRequestException('Invalid request');
-    const invite = process.env.BETA_INVITE_CODE;
-    if (invite) {
-      const supplied = typeof input.inviteCode === 'string' && input.inviteCode.length <= 256 ? input.inviteCode : '';
-      if (!timingSafeEqual(Buffer.from(hashToken(invite)), Buffer.from(hashToken(supplied)))) {
-        throw new ForbiddenException('Beta invitation code required');
-      }
-    }
+    requireBetaInvite(input.inviteCode);
     const email = String(input.email ?? '').trim().toLowerCase();
     const username = String(input.username ?? '').trim().toLowerCase();
     const firstName = String(input.firstName ?? '').trim();
@@ -59,10 +67,52 @@ export class AuthService {
     const account = await this.prisma.user.findFirst({ where: { OR: [{ email: identity }, { username: identity }] } });
     // Keep the failure message identical regardless of account existence.
     if (!account || !(await argon2.verify(account.passwordHash, password))) throw new UnauthorizedException('Invalid credentials');
+    return this.issueSession(account.id);
+  }
+
+  async issueSession(userId: string): Promise<{ user: PublicUser; token: string }> {
     const token = randomBytes(32).toString('hex');
-    await this.prisma.session.create({ data: { userId: account.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + MAX_AGE_MS) } });
-    const { passwordHash: _hidden, ...user } = account;
-    return { token, user: { id: user.id, username: user.username, email: user.email, firstName: user.firstName, lastName: user.lastName, avatarUrl: user.avatarUrl, bio: user.bio } };
+    const { user } = await this.prisma.session.create({
+      data: { userId, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + MAX_AGE_MS) },
+      select: { user: { select: PUBLIC_USER } },
+    });
+    return { token, user };
+  }
+
+  async googleUser(identity: GoogleIdentity, register: boolean): Promise<string> {
+    const { subject, email, firstName, lastName } = identity;
+    const linked = await this.prisma.user.findUnique({ where: { googleSubject: subject }, select: { id: true } });
+    if (linked) return linked.id;
+    if (await this.prisma.user.findUnique({ where: { email }, select: { id: true } })) {
+      throw new ConflictException('Link Google from the existing account first');
+    }
+    if (!register) throw new UnauthorizedException('Register the Google account first');
+    const prefix = email.split('@')[0].replace(/[^a-z0-9_]/g, '').slice(0, 15) || 'user';
+    const passwordHash = await argon2.hash(randomBytes(32).toString('hex'), { type: argon2.argon2id });
+    try {
+      const user = await this.prisma.user.create({
+        data: { email, firstName, lastName, googleSubject: subject, username: `${prefix}_${randomBytes(4).toString('hex')}`, passwordHash },
+        select: { id: true },
+      });
+      return user.id;
+    } catch (error: any) {
+      if (error.code === 'P2002') throw new ConflictException('Google or email account already exists');
+      throw error;
+    }
+  }
+
+  async linkGoogle(user: PublicUser, identity: GoogleIdentity): Promise<void> {
+    if (user.email !== identity.email) throw new ConflictException('Google email must match the existing account');
+    try {
+      const updated = await this.prisma.user.updateMany({
+        where: { id: user.id, OR: [{ googleSubject: null }, { googleSubject: identity.subject }] },
+        data: { googleSubject: identity.subject },
+      });
+      if (!updated.count) throw new ConflictException('Another Google account is already linked');
+    } catch (error: any) {
+      if (error.code === 'P2002') throw new ConflictException('Google account already linked');
+      throw error;
+    }
   }
 
   async resolveSession(cookieHeader?: string, bearer?: string) {
@@ -117,14 +167,14 @@ export class AuthController {
   async register(@Body() input: unknown, @Res({ passthrough: true }) res: Response) {
     const user = await this.auth.register(input);
     const { token } = await this.auth.login({ identity: user.email, password: (input as any).password });
-    res.cookie(SID, token, { ...cookieSettings(), maxAge: MAX_AGE_MS });
+    setSessionCookie(res, token);
     return { user };
   }
 
   @Post('login')
   async login(@Body() input: unknown, @Res({ passthrough: true }) res: Response) {
     const { user, token } = await this.auth.login(input);
-    res.cookie(SID, token, { ...cookieSettings(), maxAge: MAX_AGE_MS });
+    setSessionCookie(res, token);
     return { user };
   }
 

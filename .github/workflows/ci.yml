@@ -51,6 +51,8 @@ jobs:
           curl --fail http://localhost:4000/api/health || (cat /tmp/uzbekgram-api.log && exit 1)
       - name: Real API and WebSocket integration test
         run: UZBEKGRAM_LIVE_TEST=1 npm run check:live
+      - name: Google authentication integration test
+        run: UZBEKGRAM_GOOGLE_TEST=1 node --test tests/google-auth.test.mjs
       - name: Install Chromium
         run: npx playwright-core install --with-deps chromium
       - name: Start web

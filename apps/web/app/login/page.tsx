@@ -1,2 +1,4 @@
 import AuthForm from '../../components/AuthForm';
-export default function LoginPage() { return <AuthForm mode="login" />; }
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
+  return <AuthForm mode="login" googleStatus={(await searchParams).google} />;
+}

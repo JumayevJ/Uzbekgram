@@ -1,5 +1,11 @@
 # Uzbekgram — closed beta progress
 
+## Google authentication and Android HTTPS
+
+- Web and Android login/registration can use Google OAuth. Password sign-in remains available. Existing users link Google from their signed-in web profile, and new Google accounts still require the beta invite. The Prisma migration adds the Google identity and temporary OAuth tables.
+- Android preloads the beta HTTPS origin, accepts pasted login/register URLs, and exposes a reset to the default server. A delayed Render response gets a connection message in Uzbek.
+- API/Web builds, Android type check and Expo export, structure checks, both existing live integration tests, and Google route/account/Android exchange integration passed locally. The Google integration test uses a simulated upstream identity exchange and a real isolated PostgreSQL schema. Google Cloud requires the account owner to enable two-step verification before a live OAuth client can be set up. Live Google user login is pending.
+
 ## Hosted Render + Neon beta
 
 - The existing Render Free service is live at [uzbekgram-beta.onrender.com](https://uzbekgram-beta.onrender.com). The [Render deploy](https://dashboard.render.com/web/srv-dck1g9ugekts739lrcc0/deploys/dep-dckdlgt9el5s73ccs2jg) for `d2487aa` succeeded. Render holds the pooled app URL, the direct migration URL and the registration invite secret. Expo push remains disabled.

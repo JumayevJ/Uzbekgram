@@ -8,6 +8,8 @@ Open the repository's Actions tab → **Uzbekgram Android APK** → select a suc
 
 The verified beta build is available as the [Uzbekgram-Android artifact](https://github.com/JumayevJ/Uzbekgram/actions/runs/50754641992/artifacts/17417458728). Actions artifacts are retained for 14 days.
 
+Google sign-in opens the system browser and returns to the app after approval. Use the beta invitation when registering. To change the API origin, open **Server sozlamalari**. The field accepts the hostname alone or the full HTTPS login page URL. **Standart manzilni tiklash** restores the beta origin.
+
 ## Local development
 
 Run the existing root API/database using the root README; run `npm ci` in this directory. For local devices, use a trusted HTTPS reverse proxy or development emulator networking. Native HTTP is permitted by the JS client only in development, but the native OS may still block it. Do not send credentials over plaintext networks.
