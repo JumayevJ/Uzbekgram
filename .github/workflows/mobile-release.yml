@@ -1,5 +1,8 @@
 name: Publish verified Android beta
 on:
+  push:
+    branches: [email-code-mobile-ui]
+    paths: ['.github/workflows/mobile-release.yml']
   workflow_dispatch:
     inputs:
       apk_run_id:
@@ -13,6 +16,7 @@ permissions:
   actions: read
 jobs:
   publish:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Verify source runs
