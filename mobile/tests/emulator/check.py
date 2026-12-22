@@ -83,6 +83,14 @@ try:
     item('Profil').click()
     assert item('Ism').get_text() == 'Android Sinov'
     item('Profilni yopish').click()
+    item('Sinov Suhbat, Yangi suhbat').click()
+    item('Xabar matni').click()
+    time.sleep(2)
+    item('Xabar matni').set_text('Klaviatura sinovi')
+    snapshot('chat-keyboard')
+    visible_above_keyboard('Xabar matni')
+    visible_above_keyboard('Xabar yuborish')
+    item('Suhbatlarga qaytish').click()
     results['keyboard'] = 'passed'
 
     item('Profil').click()

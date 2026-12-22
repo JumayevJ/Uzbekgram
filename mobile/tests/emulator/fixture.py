@@ -7,6 +7,10 @@ USER = dict(id='fixture-user', username='emulator', firstName='Emulyator', lastN
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         data = {'user': USER} if self.path == '/api/auth/me' else []
+        if self.path == '/api/conversations':
+            data = [dict(id='fixture-chat', peer=dict(id='fixture-peer', username='sinov', firstName='Sinov', lastName='Suhbat'), lastMessage=None, unreadCount=0)]
+        elif self.path.startswith('/api/conversations/fixture-chat/messages'):
+            data = dict(messages=[], nextCursor=None)
         self.respond(data)
 
     def do_POST(self):
