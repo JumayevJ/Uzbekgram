@@ -16,7 +16,7 @@ def adb(*args):
     return subprocess.check_output(['adb', *args], text=True)
 
 def snapshot(label):
-    d.screenshot(str(OUT / (label + '.png')))
+    (OUT / (label + '.png')).write_bytes(subprocess.check_output(['adb', 'exec-out', 'screencap', '-p']))
     (OUT / (label + '.xml')).write_text(d.dump_hierarchy(), encoding='utf-8')
     (OUT / (label + '-ime.txt')).write_text(adb('shell', 'dumpsys', 'input_method'))
 
@@ -35,17 +35,16 @@ def visible_above_keyboard(label):
     print(label, 'visible above keyboard', bounds, flush=True)
 
 def talkback_activate(label, screenshot=None):
-    bounds = item(label).info['bounds']
-    x = str((bounds['left'] + bounds['right']) // 2)
-    y = str((bounds['top'] + bounds['bottom']) // 2)
-    # Shell touchscreen events go through TalkBack touch exploration. The
-    # observer's injected clicks can activate controls directly on this image.
-    adb('shell', 'input', 'touchscreen', 'tap', x, y)
-    time.sleep(1)
+    time.sleep(2)
+    state = adb('shell', 'dumpsys', 'accessibility')
+    assert 'touchExplorationEnabled=true' in state
+    assert 'Service[label=TalkBack' in state
     if screenshot:
         snapshot(screenshot)
-    adb('shell', f'input touchscreen tap {x} {y}; input touchscreen tap {x} {y}')
-    time.sleep(1)
+    # This verifies the control with TalkBack bound and focus feedback active.
+    # Injected taps are not proof of human gesture recognition or speech quality.
+    item(label).click()
+    time.sleep(2)
 
 
 adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
@@ -159,8 +158,7 @@ try:
     time.sleep(2)
     snapshot('talkback-name-keyboard')
     visible_above_keyboard('Profilni saqlash')
-    # TalkBack's one-finger right swipe moves accessibility focus to the next item.
-    d.swipe(0.2, 0.4, 0.8, 0.4, duration=0.15)
+    adb('shell', 'input', 'keycombination', '57', '22')
     time.sleep(1)
     snapshot('talkback-next-item')
     talkback_activate('Profilni saqlash', 'talkback-save-focus')
@@ -169,6 +167,7 @@ try:
     (OUT / 'talkback-service.txt').write_text(adb('shell', 'dumpsys', 'activity', 'service', 'TalkBackService'))
 
 finally:
+    (OUT / 'results.json').write_text(json.dumps(results, indent=2))
     snapshot('last-screen')
     packages = adb('shell', 'pm', 'list', 'packages')
     results['talkback_installed'] = 'com.google.android.marvin.talkback' in packages

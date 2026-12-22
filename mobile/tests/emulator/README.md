@@ -2,7 +2,7 @@
 
 Run **Android keyboard and accessibility** in GitHub Actions on `email-code-mobile-ui`. Set `apk_run_id` to a successful **Uzbekgram Android APK** run. It downloads that exact standalone APK, not an Expo Go or browser build.
 
-The disposable API 35 Google APIs x86_64 emulator uses Gboard at density 320, with 320 and 390 dp screen widths in light and dark mode. The checks require a visible IME and compare each field/action bounds against the keyboard top. They verify email-code login, profile edits and saved values, then enable the installed TalkBack service and exercise its double-tap activation and next-item swipe. Screenshots, UI hierarchies, IME/service state and logs are retained as Actions artifacts.
+The disposable API 35 Google APIs x86_64 emulator uses Gboard at density 320, with 320 and 390 dp screen widths in light and dark mode. The checks require a visible IME and compare each field/action bounds against the keyboard top. They verify email-code login, profile edits and saved values, then enable the installed TalkBack service and exercise labeled controls while it is bound. Injected taps do not prove human gesture recognition. Screenshots, UI hierarchies, IME/service state and logs are retained as Actions artifacts.
 
 `fixture.py` is an isolated in-memory API reached through a temporary HTTPS Cloudflare tunnel. It sends no email and has no PostgreSQL or production credentials. This checks native UI, not live email delivery or Socket.IO messaging. The fixed code and session exist only in this test fixture and are never bundled into the app.
 
