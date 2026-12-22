@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Alert, BackHandler, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View, useColorScheme, useWindowDimensions} from 'react-native';
-import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaProvider, SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
@@ -51,6 +51,7 @@ export default function App(){
   return <SafeAreaProvider><Messenger/></SafeAreaProvider>;
 }
 function Messenger() {
+  const insets=useSafeAreaInsets();
   const preferred=useColorScheme();
   const {width,fontScale}=useWindowDimensions();
   const [themePreference,setThemePreference]=useState<'dark'|'light'|null>(null);
@@ -472,7 +473,7 @@ function Messenger() {
           {navItem('search','Qidiruv',findingPeople&&!profile,()=>searchField.current?.focus())}
           {navItem('user','Profil',!!profile,()=>{Keyboard.dismiss();showProfile();})}
         </View>}
-      </>:<KeyboardAvoidingView style={styles.flex} behavior={Platform.OS==='ios'?'padding':undefined}>
+      </>:<KeyboardAvoidingView style={styles.flex} behavior={Platform.OS==='ios'?'padding':'height'} keyboardVerticalOffset={insets.top}>
         <View style={[styles.chatHeader,{backgroundColor:c.panel,borderColor:c.line}]}>
           <Button theme={c} label="Suhbatlarga qaytish" icon="arrow-left" iconOnly onPress={closeChat} disabled={busy||recording}/>
           <Avatar name={name(active.peer)} theme={c} size={40}/>
@@ -582,7 +583,7 @@ function Messenger() {
     </View>
 
     {session&&profile&&<Modal transparent animationType="slide" onRequestClose={()=>{if(!busy)setProfile(null);}}>
-      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS==='ios'?'padding':undefined}>
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS==='ios'?'padding':'height'} keyboardVerticalOffset={insets.top}>
         <Pressable importantForAccessibility="no" style={StyleSheet.absoluteFillObject} onPress={()=>{if(!busy)setProfile(null);}}/>
         <SafeAreaView edges={['bottom']} style={[styles.sheet,{backgroundColor:c.panel}]}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>

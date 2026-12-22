@@ -3,13 +3,13 @@
     "name": "Uzbekgram",
     "slug": "uzbekgram",
     "scheme": "uzbekgram",
-    "version": "0.5.1",
+    "version": "0.5.2",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "uz.uzbekgram.mobile",
-      "versionCode": 3,
+      "versionCode": 4,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

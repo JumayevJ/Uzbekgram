@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { serverUrl } from './server-url';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Icon, type Theme } from './ui';
 
 type Attempt = { attemptId: string; resendAfter: number };
@@ -14,6 +15,7 @@ type Props = {
 };
 
 export default function EmailSignIn({ colors, server, defaultServer, onServerChange, start, verify }: Props) {
+  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [attempt, setAttempt] = useState<(Attempt & { origin: string }) | null>(null);
@@ -89,7 +91,7 @@ export default function EmailSignIn({ colors, server, defaultServer, onServerCha
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex} onLayout={event=>setShortWindow(event.nativeEvent.layout.height < 510)}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={insets.top} style={styles.flex} onLayout={event=>setShortWindow(event.nativeEvent.layout.height < 510)}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.screen,shortWindow&&styles.shortScreen]}>
         <View style={styles.column}>
           {shortWindow ? <View style={styles.shortBrand}>
