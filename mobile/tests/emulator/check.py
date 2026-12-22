@@ -41,6 +41,10 @@ adb('shell', 'wm', 'density', '320')
 adb('install', '-r', 'apk/Uzbekgram.apk')
 d = u2.connect()
 d.implicitly_wait(10)
+# UIAutomation otherwise suppresses screen-reader services.
+config = d.jsonrpc.getConfigurator()
+config['uiAutomationFlags'] = 1  # FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+d.jsonrpc.setConfigurator(config)
 results = {'apk_sha256': hashlib.sha256(Path('apk/Uzbekgram.apk').read_bytes()).hexdigest()}
 try:
     d.app_start(APP)
