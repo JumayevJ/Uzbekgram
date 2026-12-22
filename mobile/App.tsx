@@ -424,15 +424,12 @@ function Messenger() {
         <EmailSignIn colors={c} server={server} defaultServer={DEFAULT_SERVER} onServerChange={setServer}
           start={(origin,email)=>request(origin,'/api/auth/email/mobile/start',undefined,{email})} verify={verifyEmail}/>:!active?<>
         <View style={styles.inboxHeader}>
-          <View style={styles.brandRow}>
-            <View style={styles.brand}>
-              <Image source={require('./assets/icon.png')} style={styles.logo} accessible={false}/>
-              <Text style={[styles.brandName,{color:c.text}]} numberOfLines={1}>Uzbekgram</Text>
-            </View>
-            {status(connected?'Ulangan':'Ulanmoqda…',connected)}
-          </View>
           <View style={styles.inboxTitleRow}>
-            <Text accessibilityRole="header" style={[styles.inboxTitle,{color:c.text}]}>{findingPeople?'Qidiruv':'Suhbatlar'}</Text>
+            <Image source={require('./assets/icon.png')} style={styles.logo} accessible={false}/>
+            <View style={styles.rowMain}>
+              <Text accessibilityRole="header" style={[styles.inboxTitle,{color:c.text}]}>{findingPeople?'Qidiruv':'Suhbatlar'}</Text>
+              {status(connected?'Ulangan':'Ulanmoqda…',connected)}
+            </View>
             {findingPeople
               ? <Button theme={c} label="Qidiruvni yopish" icon="x" iconOnly variant="tonal" onPress={leavePeopleSearch}/>
               : <Button theme={c} label="Yangi suhbat" icon="edit" iconOnly={width<360||fontScale>1.15} variant="primary" onPress={()=>searchField.current?.focus()}/>}
@@ -526,19 +523,22 @@ function Messenger() {
               return <View style={styles.messageRow}>
                 {newDay&&<Text style={[styles.day,{color:c.muted,backgroundColor:c.field}]}>{dateLabel}</Text>}
                 <View style={[styles.bubble,mine?styles.mine:styles.theirs,{backgroundColor:mine?c.mine:c.panel,borderColor:mine?c.mine:c.line}]}>
-                  {m.replyTo&&!m.deletedAt&&<Text style={[styles.quote,{color:c.muted,borderColor:c.accent}]} numberOfLines={2}>
-                    {m.replyTo.deletedAt?'O‘chirilgan xabar':m.replyTo.content||'Biriktirilgan fayl'}</Text>}
-                  {!!(m.content||m.deletedAt)&&<Text style={[styles.messageText,{color:m.deletedAt?c.muted:c.text}]}>{messageText(m)}</Text>}
+                  <Pressable disabled={!!m.deletedAt} accessibilityRole={m.deletedAt?'text':'button'}
+                    accessibilityLabel={[m.deletedAt?'':'Xabar amallari',messageText(m),time(m.createdAt),
+                      readReceipt?'O‘qilgan':delivered?'Yetkazilgan':''].filter(Boolean).join(', ')}
+                    accessibilityHint={m.deletedAt?undefined:'Javob berish va boshqa amallarni ochadi'}
+                    onPress={()=>setSelected(m)} style={({pressed})=>[styles.messageBody,{opacity:pressed?.72:1}]}>
+                    {m.replyTo&&!m.deletedAt&&<Text style={[styles.quote,{color:c.muted,borderColor:c.accent}]} numberOfLines={2}>
+                      {m.replyTo.deletedAt?'O‘chirilgan xabar':m.replyTo.content||'Biriktirilgan fayl'}</Text>}
+                    <Text style={[styles.messageText,{color:m.deletedAt?c.muted:c.text}]}>{messageText(m)}</Text>
+                    <View style={styles.messageMeta}>
+                      <Text style={[styles.timestamp,{color:c.muted}]}>{time(m.createdAt)}{m.editedAt&&!m.deletedAt?' · tahrirlangan':''}</Text>
+                      {mine&&!m.deletedAt&&<Text style={[styles.timestamp,{color:readReceipt?c.accent:c.muted}]}>{readReceipt||delivered?'✓✓':'✓'}</Text>}
+                      {!m.deletedAt&&<Icon name="more-horizontal" size={15} color={c.muted}/>}
+                    </View>
+                  </Pressable>
                   {m.attachment&&!m.deletedAt&&<Button theme={c} label={'Faylni ochish · '+Math.ceil(m.attachment.size/1024)+' KB'}
                     icon={m.attachment.mime.startsWith('audio/')?'headphones':'file'} variant="tonal" disabled={busy} onPress={()=>void download(m)} style={styles.attachment}/>}
-                  <View style={styles.messageMeta}>
-                    <Text style={[styles.timestamp,{color:c.muted}]}>
-                      {time(m.createdAt)}{m.editedAt&&!m.deletedAt?' · tahrirlangan':''}
-                    </Text>
-                    {mine&&!m.deletedAt&&<Text accessibilityLabel={readReceipt?'O‘qilgan':delivered?'Yetkazilgan':'Yuborilgan'}
-                      style={[styles.timestamp,{color:readReceipt?c.accent:c.muted}]}>{readReceipt||delivered?'✓✓':'✓'}</Text>}
-                    {!m.deletedAt&&<Button theme={c} label="Xabar amallari" icon="more-horizontal" iconOnly onPress={()=>setSelected(m)} style={styles.overflowButton}/>}
-                  </View>
                   {!m.deletedAt&&!!m.reactions.length&&<View style={styles.reactions}>
                     {reactions.filter(emoji=>m.reactions.some(r=>r.emoji===emoji)).map(emoji=>
                       <Button key={emoji} theme={c} label={emoji+' '+m.reactions.filter(r=>r.emoji===emoji).length} variant="tonal"
@@ -568,8 +568,8 @@ function Messenger() {
                 }} style={[fieldStyle,styles.messageInput]}/>
               {!editing&&<Button theme={c} label={recording?'Ovozni yuborish':'Ovoz yozish'} icon={recording?'stop-circle':'mic'}
                 iconOnly variant={recording?'danger':'plain'} onPress={()=>void voice()} disabled={busy}/>}
-              <Button theme={c} label={editing?'Xabarni saqlash':'Xabar yuborish'} icon={editing?'check':'send'}
-                iconOnly variant="primary" onPress={()=>void send()} disabled={busy||recording||!connected||!draft.trim()}/>
+              {(editing||draft.trim().length>0)&&<Button theme={c} label={editing?'Xabarni saqlash':'Xabar yuborish'} icon={editing?'check':'send'}
+                iconOnly variant="primary" onPress={()=>void send()} disabled={busy||recording||!connected||!draft.trim()}/>}
             </View>
           </View>
         </>}
@@ -605,7 +605,6 @@ function Messenger() {
                 style={[fieldStyle,key==='bio'&&styles.bio]}/>
             </View>)}
             {!!notice&&<Text accessibilityRole="alert" style={[styles.hint,{color:c.danger}]}>{notice}</Text>}
-            <Button theme={c} label="Profilni saqlash" icon="check" variant="primary" onPress={()=>void saveProfile()} disabled={!profile.firstName.trim()} busy={busy}/>
             <View style={[styles.profileSetting,{borderColor:c.line}]}>
               <Icon name="moon" color={c.accent}/>
               <Text style={[styles.fieldLabel,styles.rowMain,{color:c.text}]}>Qorong‘i mavzu</Text>
@@ -618,6 +617,9 @@ function Messenger() {
                 onPress={()=>void logout()} style={styles.growButton}/>
             </View>
           </ScrollView>
+          <View style={[styles.saveBar,{borderColor:c.line}]}>
+            <Button theme={c} label="Profilni saqlash" icon="check" variant="primary" onPress={()=>void saveProfile()} disabled={!profile.firstName.trim()} busy={busy}/>
+          </View>
         </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>}
@@ -657,27 +659,24 @@ function Messenger() {
 const styles=StyleSheet.create({
   flex:{flex:1},
   frame:{flex:1,width:'100%',maxWidth:740,alignSelf:'center'},
-  inboxHeader:{paddingHorizontal:18,paddingTop:14,paddingBottom:12,gap:13},
-  brandRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},
-  brand:{flex:1,flexDirection:'row',alignItems:'center',gap:9},
+  inboxHeader:{paddingHorizontal:16,paddingTop:9,paddingBottom:8,gap:8},
   logo:{width:34,height:34,borderRadius:11},
-  brandName:{fontSize:17,fontWeight:'800',letterSpacing:-.2,flexShrink:1},
   status:{flexDirection:'row',alignItems:'center',gap:5,flexShrink:1},
   dot:{width:6,height:6,borderRadius:3},
   statusText:{fontSize:12,fontWeight:'600',flexShrink:1},
   inboxTitleRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'},
-  inboxTitle:{fontSize:34,fontWeight:'800',letterSpacing:-1.1,flexShrink:1},
+  inboxTitle:{fontSize:26,fontWeight:'800',letterSpacing:-.8,flexShrink:1},
   searchField:{borderWidth:1,borderRadius:16,minHeight:52,flexDirection:'row',alignItems:'center',paddingLeft:13,paddingRight:3,gap:8},
   searchInput:{flex:1,minWidth:0,minHeight:50,fontSize:15,paddingVertical:8,paddingRight:5},
   filters:{flexDirection:'row',flexWrap:'wrap',gap:7},
   filter:{minHeight:44,borderWidth:1,borderRadius:23,paddingHorizontal:13,paddingVertical:9,justifyContent:'center'},
   filterLabel:{fontSize:13,fontWeight:'700'},
-  inboxList:{flexGrow:1,paddingHorizontal:18,paddingBottom:14,gap:7},
+  inboxList:{flexGrow:1,paddingHorizontal:16,paddingBottom:14,gap:7},
   row:{flexDirection:'row',alignItems:'center',gap:11,minHeight:70,padding:10,borderRadius:17,borderWidth:1},
   rowMain:{flex:1,minWidth:0,gap:3},
   personName:{fontSize:16,fontWeight:'700'},
   rowDetail:{fontSize:14,lineHeight:19},
-  rowAside:{alignItems:'flex-end',gap:4},
+  rowAside:{flexShrink:0,alignItems:'flex-end',gap:4},
   timestamp:{fontSize:11,fontVariant:['tabular-nums']},
   badge:{minWidth:23,overflow:'hidden',paddingVertical:3,paddingHorizontal:6,borderRadius:11,fontWeight:'800',textAlign:'center',fontSize:11},
   empty:{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:18,paddingVertical:30,gap:9},
@@ -695,13 +694,13 @@ const styles=StyleSheet.create({
   older:{alignSelf:'center',marginBottom:4},
   messageRow:{gap:8},
   day:{alignSelf:'center',overflow:'hidden',borderRadius:12,fontSize:12,fontWeight:'600',paddingVertical:4,paddingHorizontal:10},
-  bubble:{paddingHorizontal:11,paddingTop:9,borderRadius:19,maxWidth:'89%',minWidth:105,borderWidth:1},
+  bubble:{paddingHorizontal:10,borderRadius:17,maxWidth:'92%',minWidth:74,borderWidth:1},
   mine:{alignSelf:'flex-end',borderBottomRightRadius:6},
   theirs:{alignSelf:'flex-start',borderBottomLeftRadius:6},
   quote:{borderLeftWidth:2,paddingLeft:8,marginBottom:7,fontSize:13,lineHeight:18},
   messageText:{fontSize:15,lineHeight:21},
   messageMeta:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'flex-end',gap:4},
-  overflowButton:{height:44,minHeight:44,minWidth:44,width:44,marginRight:-6},
+  messageBody:{minHeight:48,paddingVertical:5,justifyContent:'center',gap:2},
   reactions:{flexDirection:'row',flexWrap:'wrap',gap:6,paddingBottom:7},
   attachment:{alignSelf:'flex-start',marginTop:6},
   composeBox:{borderTopWidth:1,paddingHorizontal:9,paddingVertical:8,gap:7},
@@ -714,6 +713,7 @@ const styles=StyleSheet.create({
   overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'#07160DB3'},
   sheet:{borderTopLeftRadius:28,borderTopRightRadius:28,maxHeight:'92%',width:'100%',maxWidth:570,alignSelf:'center'},
   sheetContent:{padding:18,gap:12},
+  saveBar:{paddingHorizontal:18,paddingVertical:8,borderTopWidth:1},
   sheetHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},
   sheetTitle:{fontSize:24,fontWeight:'800',letterSpacing:-.5,flexShrink:1},
   identity:{flexDirection:'row',alignItems:'center',gap:12,padding:11,borderRadius:16},

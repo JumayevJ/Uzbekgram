@@ -23,6 +23,7 @@ export default function EmailSignIn({ colors, server, defaultServer, onServerCha
   const [busy, setBusy] = useState(false);
   const [focused, setFocused] = useState(false);
   const [showServer, setShowServer] = useState(false);
+  const [shortWindow,setShortWindow] = useState(false);
   const codeInput = useRef<TextInput>(null);
 
   useEffect(() => {
@@ -88,10 +89,13 @@ export default function EmailSignIn({ colors, server, defaultServer, onServerCha
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex} onLayout={event=>setShortWindow(event.nativeEvent.layout.height < 510)}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.screen,shortWindow&&styles.shortScreen]}>
         <View style={styles.column}>
-          <View style={[styles.hero, attempt && styles.heroCompact, { backgroundColor: colors.hero }]}>
+          {shortWindow ? <View style={styles.shortBrand}>
+            <Image source={require('./assets/icon.png')} style={styles.smallLogo} accessible={false}/>
+            <Text accessibilityRole="header" style={[styles.wordmark,{color:colors.text}]}>{attempt?'Kodni tasdiqlang':'Email orqali kiring'}</Text>
+          </View> : <View style={[styles.hero, attempt && styles.heroCompact, { backgroundColor: colors.hero }]}>
             <View importantForAccessibility="no" style={[styles.circle, { borderColor: colors.heroDetail }]} />
             <View style={[styles.brand, attempt && styles.brandCompact]}>
               <Image source={require('./assets/icon.png')} style={styles.logo} accessible={false} />
@@ -103,7 +107,7 @@ export default function EmailSignIn({ colors, server, defaultServer, onServerCha
             <Text style={[styles.description, { color: colors.heroMuted }]}>
               {attempt ? 'Emailingizga 6 xonali kirish kodi yuborildi.' : 'Bir martalik kod bilan kiring yoki hisob yarating.'}
             </Text>
-          </View>
+          </View>}
 
           <View style={[styles.card, { backgroundColor: colors.panel, borderColor: colors.line }]}>
             {attempt ? (
@@ -123,13 +127,13 @@ export default function EmailSignIn({ colors, server, defaultServer, onServerCha
                   </View>
                   <TextInput
                     ref={codeInput} accessibilityLabel="Kirish kodi" value={code} editable={!busy}
-                    onChangeText={value => setCode(value.replace(/\D/g, '').slice(0, 6))}
+                    onChangeText={value => { setCode(value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
                     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
                     keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code"
                     returnKeyType="done" onSubmitEditing={() => void submit()} caretHidden style={styles.codeInput}
                   />
                 </View>
-                <Text style={[styles.hint, { color: colors.muted }]}>Xat kelmasa, spam papkasini ham tekshiring.</Text>
+
               </>
             ) : (
               <>
@@ -152,6 +156,7 @@ export default function EmailSignIn({ colors, server, defaultServer, onServerCha
               icon={attempt ? 'check' : 'arrow-right'} variant="primary" busy={busy}
               disabled={attempt ? code.length !== 6 : !email.trim()} onPress={() => void submit()}
             />
+            {attempt && <Text style={[styles.hint, { color: colors.muted }]}>Xat kelmasa, spam papkasini ham tekshiring.</Text>}
             {attempt && <View style={styles.codeActions}>
               <Button theme={colors} label="Emailni o‘zgartirish" onPress={changeEmail} disabled={busy} style={styles.link} />
               <Button theme={colors} label={seconds ? `Qayta yuborish (${seconds} s)` : 'Kodni qayta yuborish'} onPress={() => void sendCode()} disabled={busy || seconds > 0} style={styles.link} />
@@ -178,6 +183,9 @@ export default function EmailSignIn({ colors, server, defaultServer, onServerCha
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   screen: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 24 },
+  shortScreen: { justifyContent: 'flex-start', paddingVertical: 8 },
+  shortBrand: {flexDirection:'row',alignItems:'center',gap:9},
+  smallLogo: {width:30,height:30,borderRadius:9},
   column: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: 12 },
   hero: { borderRadius: 28, padding: 24, paddingBottom: 27, gap: 10, overflow: 'hidden' },
   heroCompact: { padding: 19, paddingBottom: 20, gap: 7 },
