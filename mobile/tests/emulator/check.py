@@ -101,7 +101,13 @@ try:
     results['keyboard'] = 'passed'
 
     item('Profil').click()
-    d(scrollable=True).scroll.to(description='Hisobdan chiqish')
+    time.sleep(1)  # Wait for the native profile sheet animation/layout.
+    for _ in range(5):
+        if item('Hisobdan chiqish').exists and item('Hisobdan chiqish').info['bounds']['bottom'] - item('Hisobdan chiqish').info['bounds']['top'] >= 90:
+            break
+        d.swipe(0.5, 0.72, 0.5, 0.35, duration=0.4)
+        time.sleep(0.5)
+    snapshot('profile-logout')
     item('Hisobdan chiqish').click()
     assert item('Email manzili').exists(timeout=15)
     item('Email manzili').click()
