@@ -42,7 +42,7 @@ def talkback_activate(label, screenshot=None):
         snapshot(screenshot)
     bounds = node.info['bounds']
     d.double_click((bounds['left'] + bounds['right']) / 2,
-                   (bounds['top'] + bounds['bottom']) / 2, interval=0.12)
+                   (bounds['top'] + bounds['bottom']) / 2, duration=0.12)
     time.sleep(1)
 
 adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
