@@ -1,5 +1,14 @@
 # Uzbekgram — closed beta progress
 
+## Android keyboard and TalkBack regression — 0.5.2
+
+- Installed the published 0.5.1 release APK on a real Android API 35 Google APIs x86_64 emulator in GitHub Actions. At 320 dp width Gboard covered the email field and action; the container did not shrink, so the existing compact-header condition never activated. Evidence: [0.5.1 emulator run](https://github.com/JumayevJ/Uzbekgram/actions/runs/50949690863).
+- Added Android `KeyboardAvoidingView` height behavior and safe-area offset to sign-in, chat and profile. OTP requests keep native input focus, and decorative code cells paint above the input to prevent a second visible copy of the digits. Version 0.5.2 / version code 4 preserves the six-cell input, persisted theme and existing API/session contracts. No backend, migration or production database changes.
+- Mobile TypeScript, Android Expo export, three structure checks and separate API/web production builds passed locally. The root build wrapper cannot resolve npm in this Windows bootstrap; both workspace builds ran successfully through the same npm CLI directly.
+- The [final APK build](https://github.com/JumayevJ/Uzbekgram/actions/runs/51019951028) passed for `b5232a9`. All four [native emulator runs](https://github.com/JumayevJ/Uzbekgram/actions/runs/51033264920) passed at 320/390 dp in light/dark, including the 320 dp dark retry. Email and invalid-code handling, profile persistence, chat composer bounds, and code/profile controls with TalkBack bound were checked. Test fixtures live only in the disposable runner, with no real email delivery or database credentials. These are injected-control checks with the real TalkBack service bound; human gesture recognition and spoken Uzbek pronunciation are not verified.
+
+- APK SHA-256: `7d4daa2d7a2eada13c592b1ab415bf26fa1c87dbee3900c3c48040752e894250`. [Native before/after screenshots](mobile/screenshots/0.5.2). Publication is running with APK/evidence hash matching.
+
 ## Android interface 0.5.1
 
 - Continued from `email-code-mobile-ui` at `194d565`, two commits ahead of `main`. The email-code, session and messaging API contracts are unchanged.

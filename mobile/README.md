@@ -1,6 +1,6 @@
 # Uzbekgram mobile (Android / iOS)
 
-Android 0.5.1 uses the email-code sign-in and registration flow with a six-cell code field and resend timer. The inbox provides **Yangi suhbat**, **Qidiruv**, **O‘qilmagan** and **Profil**. Tap a message to open **Xabar amallari** for reactions, replies and editing or deleting your own messages. File uploads and voice recording have labeled controls. The light/dark preference is saved on the device. See the [before/after screenshots](screenshots/0.5.1).
+Android 0.5.2 uses the email-code sign-in and registration flow with a six-cell code field and resend timer. The inbox provides **Yangi suhbat**, **Qidiruv**, **O‘qilmagan** and **Profil**. Tap a message to open **Xabar amallari** for reactions, replies and editing or deleting your own messages. File uploads and voice recording have labeled controls. The light/dark preference is saved on the device. The Android keyboard is handled explicitly for edge-to-edge screens. See the [0.5.1 interface screenshots](screenshots/0.5.1) and [native emulator test guide](tests/emulator/README.md).
 
 This Expo React Native application uses the same API and PostgreSQL data as the web app. It is not a WebView.
 
