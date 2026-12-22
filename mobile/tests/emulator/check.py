@@ -28,11 +28,22 @@ def visible_above_keyboard(label):
     assert node.exists(timeout=10), label + ' missing'
     bounds = node.info['bounds']
     tree = ET.fromstring(d.dump_hierarchy())
-    keyboards = [n for n in tree.iter('node') if n.get('package') in ('com.google.android.inputmethod.latin', 'com.android.inputmethod.latin')]
+    keyboards = [n for n in tree.findall('node') if n.get('package') in ('com.google.android.inputmethod.latin', 'com.android.inputmethod.latin')]
     assert keyboards, 'Soft keyboard not visible'
     tops = [int(n.get('bounds').split('][')[0].split(',')[1]) for n in keyboards]
     assert bounds['bottom'] <= min(tops), label + ' overlaps keyboard'
     print(label, 'visible above keyboard', bounds, flush=True)
+
+def talkback_activate(label, screenshot=None):
+    node = item(label)
+    node.click()  # Explore by touch puts accessibility focus on this target.
+    time.sleep(1)
+    if screenshot:
+        snapshot(screenshot)
+    bounds = node.info['bounds']
+    d.double_click((bounds['left'] + bounds['right']) / 2,
+                   (bounds['top'] + bounds['bottom']) / 2, interval=0.12)
+    time.sleep(1)
 
 adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
 adb('shell', 'wm', 'size', os.environ.get('SCREEN_SIZE', '640x1300'))
@@ -94,6 +105,7 @@ try:
     item('Xabar matni').click()
     time.sleep(2)
     item('Xabar matni').set_text('Klaviatura sinovi')
+    time.sleep(1)
     snapshot('chat-keyboard')
     visible_above_keyboard('Xabar matni')
     visible_above_keyboard('Xabar yuborish')
@@ -130,37 +142,25 @@ try:
     state = adb('shell', 'dumpsys', 'accessibility')
     assert 'touchExplorationEnabled=true' in state, 'TalkBack touch exploration not enabled'
     (OUT / 'talkback-enabled.txt').write_text(state)
-    item('Kirish kodi').click()
-    time.sleep(1)
-    adb('shell', 'input', 'keycombination', '57', '66')
+    talkback_activate('Kirish kodi')
     time.sleep(2)
     snapshot('talkback-code-keyboard')
     visible_above_keyboard('Kirish kodi')
     visible_above_keyboard('Kodni tasdiqlash')
-    item('Kodni tasdiqlash').click()
-    time.sleep(1)
-    snapshot('talkback-code-confirm-focus')
-    adb('shell', 'input', 'keycombination', '57', '66')
+    talkback_activate('Kodni tasdiqlash', 'talkback-code-confirm-focus')
     assert item('Profil').exists(timeout=15)
     results['talkback_code_activation'] = 'passed'
-    item('Profil').click()  # One tap puts TalkBack focus on the target.
-    time.sleep(1)
-    snapshot('talkback-profile-focus')
-    adb('shell', 'input', 'keycombination', '57', '66')  # Alt+Enter: TalkBack activate.
+    talkback_activate('Profil', 'talkback-profile-focus')
     assert item('Ism').exists(timeout=10)
-    item('Ism').click()
-    time.sleep(1)
-    adb('shell', 'input', 'keycombination', '57', '66')
+    talkback_activate('Ism')
     time.sleep(2)
     snapshot('talkback-name-keyboard')
     visible_above_keyboard('Profilni saqlash')
-    # Navigate once using TalkBack, then focus and activate the labeled save action.
-    adb('shell', 'input', 'keycombination', '57', '22')
-    snapshot('talkback-next-item')
-    item('Profilni saqlash').click()
+    # TalkBack's one-finger right swipe moves accessibility focus to the next item.
+    d.swipe(0.2, 0.4, 0.8, 0.4, duration=0.15)
     time.sleep(1)
-    snapshot('talkback-save-focus')
-    adb('shell', 'input', 'keycombination', '57', '66')
+    snapshot('talkback-next-item')
+    talkback_activate('Profilni saqlash', 'talkback-save-focus')
     assert d(text='Profil saqlandi.').exists(timeout=15)
     results['talkback_profile_activation'] = 'passed'
     (OUT / 'talkback-service.txt').write_text(adb('shell', 'dumpsys', 'activity', 'service', 'TalkBackService'))

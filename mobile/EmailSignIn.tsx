@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
   cells: { flexDirection: 'row', gap: 6 },
   cell: { flex: 1, minHeight: 54, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   digit: { fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'], paddingVertical: 6 },
-  codeInput: { ...StyleSheet.absoluteFillObject, color: 'transparent', fontSize: 20 },
+  codeInput: { ...StyleSheet.absoluteFillObject, color: 'transparent', fontSize: 1 },
   error: { fontSize: 14, lineHeight: 21, padding: 11, borderRadius: 12 },
   hint: { fontSize: 13, lineHeight: 19 },
   codeActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
