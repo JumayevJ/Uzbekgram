@@ -1,5 +1,6 @@
 """Exercise the published release APK on a disposable Android emulator."""
 import json
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -40,7 +41,7 @@ adb('shell', 'wm', 'density', '320')
 adb('install', '-r', 'apk/Uzbekgram.apk')
 d = u2.connect()
 d.implicitly_wait(10)
-results = {}
+results = {'apk_sha256': hashlib.sha256(Path('apk/Uzbekgram.apk').read_bytes()).hexdigest()}
 try:
     d.app_start(APP)
     assert item('Server sozlamalari').exists(timeout=30)

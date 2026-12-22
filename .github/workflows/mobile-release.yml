@@ -1,0 +1,79 @@
+name: Publish verified Android beta
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Successful APK build run
+        required: true
+      emulator_run_id:
+        description: Successful four-configuration emulator run for the same APK
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify source runs
+        id: source
+        uses: actions/github-script@v7
+        env:
+          APK_RUN_ID: ${{ inputs.apk_run_id }}
+          EMULATOR_RUN_ID: ${{ inputs.emulator_run_id }}
+        with:
+          script: |
+            const ids = [process.env.APK_RUN_ID, process.env.EMULATOR_RUN_ID];
+            const names = ['Uzbekgram Android APK', 'Android keyboard and accessibility'];
+            for (let i = 0; i < ids.length; i++) {
+              if (!/^\d+$/.test(ids[i])) throw new Error('Invalid run ID');
+              const {data: run} = await github.rest.actions.getWorkflowRun({...context.repo, run_id: Number(ids[i])});
+              if (run.conclusion !== 'success' || run.name !== names[i]) throw new Error('Expected successful source run');
+              if (i === 0) core.setOutput('sha', run.head_sha);
+            }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: Uzbekgram-Android
+          run-id: ${{ inputs.apk_run_id }}
+          github-token: ${{ github.token }}
+          path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Android-emulator-*
+          run-id: ${{ inputs.emulator_run_id }}
+          github-token: ${{ github.token }}
+          path: evidence
+      - name: Verify tested APK and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          APK_RUN_ID: ${{ inputs.apk_run_id }}
+          EMULATOR_RUN_ID: ${{ inputs.emulator_run_id }}
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          digest = hashlib.sha256(Path('apk/Uzbekgram.apk').read_bytes()).hexdigest()
+          reports = list(Path('evidence').glob('*/results.json'))
+          assert len(reports) == 4, 'Expected four emulator reports'
+          for report in reports:
+              result = json.loads(report.read_text())
+              assert result['apk_sha256'] == digest, 'Evidence is for another APK'
+              assert result['keyboard'] == 'passed'
+              assert result['talkback_code_activation'] == 'passed'
+              assert result['talkback_profile_activation'] == 'passed'
+          PY
+          version=$(node -p "require('./mobile/app.json').expo.version")
+          name="Uzbekgram-$version.apk"
+          cp apk/Uzbekgram.apk "$name"
+          sha256sum "$name" > SHA256SUMS.txt
+          printf '%s\n\n' \
+            'Android 15 emulator: 320/390 dp, light/dark, Gboard keyboard bounds and installed TalkBack code/profile activation verified.' \
+            'Email, code, chat composer and profile save stay above the keyboard. Six-cell code and existing sessions are preserved.' \
+            "Build: https://github.com/$GITHUB_REPOSITORY/actions/runs/$APK_RUN_ID" \
+            "Native evidence: https://github.com/$GITHUB_REPOSITORY/actions/runs/$EMULATOR_RUN_ID" \
+            'Tests use an isolated fixture API. Physical devices, Uzbek speech pronunciation and live delivery are not covered by this run. Beta signing; not a Play Store release.' > release-notes.md
+          gh release create "android-v$version" "$name" SHA256SUMS.txt --target "$SOURCE_SHA" --title "Uzbekgram Android $version" --prerelease --notes-file release-notes.md
