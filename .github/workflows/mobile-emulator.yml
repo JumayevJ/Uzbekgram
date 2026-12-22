@@ -1,0 +1,55 @@
+name: Android keyboard and accessibility
+on:
+  push:
+    branches: [email-code-mobile-ui]
+    paths: ['mobile/tests/emulator/**', '.github/workflows/mobile-emulator.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Uzbekgram-Android
+          run-id: 50946930847
+          github-token: ${{ github.token }}
+          path: apk
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install uiautomator2==3.5.0
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start isolated fixture endpoint
+        run: |
+          python mobile/tests/emulator/fixture.py > /tmp/fixture.log 2>&1 &
+          curl -fLsS https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          chmod +x /tmp/cloudflared
+          /tmp/cloudflared tunnel --url http://127.0.0.1:8765 --no-autoupdate > /tmp/tunnel.log 2>&1 &
+          for i in $(seq 1 30); do
+            endpoint=$(grep -oE 'https://[a-z-]+\.trycloudflare.com' /tmp/tunnel.log | head -1)
+            if [ -n "$endpoint" ]; then echo "FIXTURE_ORIGIN=$endpoint" >> "$GITHUB_ENV"; break; fi
+            sleep 2
+          done
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: python mobile/tests/emulator/check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-emulator-evidence
+          path: emulator-evidence/
+          retention-days: 14
