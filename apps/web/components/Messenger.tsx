@@ -6,7 +6,7 @@ import { io, Socket } from 'socket.io-client';
 import {
   ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, CircleHelp, LogOut,
   Menu, MessageCircleMore, Moon, MoreVertical, Search, SendHorizontal,
-  Pencil, Reply, Trash2, Settings, ShieldCheck, Smile, Sun, UserRound, X,
+  Pencil, Reply, Trash2, Settings, Smile, Sun, UserRound, X,
 } from 'lucide-react';
 import Avatar from './Avatar';
 import { api, API_BASE, Conversation, Message, User } from '../lib/api';
@@ -44,6 +44,9 @@ export default function Messenger() {
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [search, setSearch] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const profileDialog = useRef<HTMLDialogElement>(null);
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [searching, setSearching] = useState(false);
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
@@ -62,6 +65,7 @@ export default function Messenger() {
   const [typing, setTyping] = useState<Record<string, boolean>>({});
   const [online, setOnline] = useState<Record<string, boolean>>({});
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [themeReady, setThemeReady] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profile, setProfile] = useState({ firstName: '', lastName: '', bio: '' });
   const [profileBusy, setProfileBusy] = useState(false);
@@ -83,14 +87,19 @@ export default function Messenger() {
   useEffect(() => {
     const stored = localStorage.getItem('uzbekgram-theme');
     if (stored === 'light' || stored === 'dark') setTheme(stored);
+    setThemeReady(true);
     api<{ user: User }>('/api/auth/me').then(({ user }) => {
       setMe(user);
       setProfile({ firstName: user.firstName, lastName: user.lastName, bio: user.bio });
     }).catch(() => router.replace('/login')).finally(() => setLoading(false));
   }, [router]);
 
-  useEffect(() => { localStorage.setItem('uzbekgram-theme', theme); }, [theme]);
+  useEffect(() => { if (themeReady) localStorage.setItem('uzbekgram-theme', theme); }, [theme, themeReady]);
   useEffect(() => { activeRef.current = activeId; }, [activeId]);
+  useEffect(() => {
+    if (profileOpen) profileDialog.current?.showModal();
+    else profileDialog.current?.close();
+  }, [profileOpen]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 4500);
@@ -377,7 +386,7 @@ export default function Messenger() {
     <aside className="sidebar">
       <div className="sidebar-header">
         <button className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} title="Menyu" aria-label="Menyu"><Menu size={22} /></button>
-        <div className="side-logo"><span className="logo-dot">↗</span> uzbekgram<span>.</span></div>
+        <div className="side-logo"><img src="/brand.png" width="34" height="34" alt="" /> Uzbekgram</div>
         <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Mavzuni almashtirish" aria-label="Mavzuni almashtirish">{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
         {menuOpen && <div className="dropdown-menu">
           <button onClick={() => { setProfileOpen(true); setMenuOpen(false); }}><UserRound size={17} /> Mening profilim</button>
@@ -385,8 +394,10 @@ export default function Messenger() {
           <button onClick={() => { setMenuOpen(false); logout(); }}><LogOut size={17} /> Chiqish</button>
         </div>}
       </div>
-      <div className="search-wrap"><Search size={19} /><input aria-label="Foydalanuvchilarni qidirish" value={search} onChange={e => setSearch(e.target.value)} placeholder="Username yoki ismni qidiring" />{search && <button aria-label="Qidiruvni tozalash" onClick={() => setSearch('')}><X size={15} /></button>}</div>
+      <div className="inbox-heading"><div><h1>Suhbatlar</h1><span>Yaqinlaringiz bilan aloqada</span></div><button className="icon-btn new-chat" aria-label="Yangi suhbat" onClick={() => searchInput.current?.focus()}><Pencil size={20}/></button></div>
+      <div className="search-wrap"><Search size={19} /><input ref={searchInput} aria-label="Foydalanuvchilarni qidirish" value={search} onChange={e => setSearch(e.target.value)} placeholder="Username yoki ismni qidiring" />{search && <button aria-label="Qidiruvni tozalash" onClick={() => setSearch('')}><X size={15} /></button>}</div>
       <div className="section-heading"><span>{search.trim().length >= 2 ? 'Qidiruv natijalari' : 'Xabarlar'}</span><span className="badge-count">{search.trim().length >= 2 ? searchResults.length : conversations.length}</span></div>
+      <div className="inbox-filters" aria-label="Suhbatlar filtri"><button aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>Barchasi</button><button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>O‘qilmagan <span>{conversations.filter(c => c.unreadCount > 0).length}</span></button></div>
       <div className="conversation-list">
         {search.trim().length >= 2 ? <>
           {searching && <div className="list-note">Qidirilmoqda...</div>}
@@ -396,7 +407,8 @@ export default function Messenger() {
           </button>)}
         </> : <>
           {!conversations.length && <div className="list-note">Hozircha suhbat yo‘q.<br />Yuqoridan do‘stingizni qidiring.</div>}
-          {conversations.map(conv => <button className={`conversation-item ${activeId === conv.id ? 'selected' : ''}`} key={conv.id} onClick={() => selectChat(conv.id)}>
+          {unreadOnly && !conversations.some(c => c.unreadCount > 0) && <div className="list-note">Hamma xabar o‘qilgan.<br/>Yangi xabarlar shu yerda ko‘rinadi.</div>}
+          {conversations.filter(conv => !unreadOnly || conv.unreadCount > 0).map(conv => <button className={`conversation-item ${activeId === conv.id ? 'selected' : ''}`} key={conv.id} onClick={() => selectChat(conv.id)}>
             <Avatar user={conv.peer} online={conv.peer ? !!online[conv.peer.id] : false} />
             <div className="conversation-info"><div className="conversation-top"><strong>{nameOf(conv.peer)}</strong><time>{conv.lastMessage ? shortDate(conv.lastMessage.createdAt) : ''}</time></div>
               <div className="conversation-preview"><span>{conv.lastMessage ? `${conv.lastMessage.senderId === me.id ? 'Siz: ' : ''}${conv.lastMessage.deletedAt ? 'Xabar o‘chirildi' : conv.lastMessage.content}` : `@${conv.peer?.username ?? ''}`}</span>
@@ -406,18 +418,18 @@ export default function Messenger() {
           </button>)}
         </>}
       </div>
-      <div className="sidebar-user" onClick={() => setProfileOpen(true)} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setProfileOpen(true); }}>
+      <button className="sidebar-user" aria-label="Mening profilim" onClick={() => setProfileOpen(true)}>
         <Avatar user={me} size="small" /><div className="sidebar-user-info"><strong>{nameOf(me)}</strong><span>@{me.username}</span></div><Settings size={18} className="muted" />
-      </div>
+      </button>
     </aside>
 
     <section className="conversation-panel">
-      {!activeId ? <div className="empty-chat"><div className="empty-illustration"><MessageCircleMore size={76} strokeWidth={1.25} /></div><h2>Muloqot shu yerdan boshlanadi</h2><p>Do‘stlaringizni qidiring va xavfsiz, tezkor xabar almashishni boshlang.</p><div className="welcome-pill"><ShieldCheck size={16} /> Uzbekgram MVP • Real-time chat</div></div> : <>
+      {!activeId ? <div className="empty-chat"><div className="empty-illustration"><MessageCircleMore size={76} strokeWidth={1.25} /></div><h2>Muloqot shu yerdan boshlanadi</h2><p>Yaqinlaringizni ism yoki username orqali toping. Birinchi xabar bilan suhbatni boshlang.</p><button className="button-primary start-conversation" onClick={() => searchInput.current?.focus()}><Pencil size={18}/> Yangi suhbat boshlash</button></div> : <>
         <header className="chat-header">
           <button className="icon-btn mobile-back" aria-label="Chatlar ro‘yxatiga qaytish" onClick={() => { setActiveId(null); activeRef.current = null; }}><ArrowLeft /></button>
           <Avatar user={peer} size="small" online={peer ? !!online[peer.id] : false} />
-          <div className="chat-contact"><strong>{nameOf(peer)}</strong><span className={typing[activeId] ? 'typing-label' : ''}>{typing[activeId] ? 'yozmoqda...' : peer && online[peer.id] ? 'online' : connected ? `@${peer?.username ?? ''}` : 'Qayta ulanmoqda...'}</span></div>
-          <div className="chat-actions"><span className={`connection-indicator ${connected ? 'connected' : ''}`} title={connected ? 'Ulangan' : 'Aloqa uzilgan'} /> <button className="icon-btn" aria-label="Xabarlarni qidirish" title="Xabarlarni qidirish" aria-expanded={messageSearchOpen} onClick={() => {setMessageSearchOpen(v => !v); setMessageQuery(''); setMessageResults([]);}}><Search size={21}/></button> <button className="icon-btn" title="Suhbat ma’lumotlari" onClick={() => setNotice(`@${peer?.username ?? ''}`)}><MoreVertical size={21} /></button></div>
+          <div className="chat-contact"><strong>{nameOf(peer)}</strong><span className={typing[activeId] ? 'typing-label' : ''}>{typing[activeId] ? 'yozmoqda...' : peer && online[peer.id] ? 'Tarmoqda' : connected ? `@${peer?.username ?? ''}` : 'Qayta ulanmoqda...'}</span></div>
+          <div className="chat-actions"><span className={`connection-indicator ${connected ? 'connected' : ''}`} title={connected ? 'Ulangan' : 'Aloqa uzilgan'} /> <button className="icon-btn" aria-label="Xabarlarni qidirish" title="Xabarlarni qidirish" aria-expanded={messageSearchOpen} onClick={() => {setMessageSearchOpen(v => !v); setMessageQuery(''); setMessageResults([]);}}><Search size={21}/></button> <button className="icon-btn" aria-label="Suhbat ma’lumotlari" title="Suhbat ma’lumotlari" onClick={() => setNotice(`@${peer?.username ?? ''}`)}><MoreVertical size={21} /></button></div>
         </header>
         {messageSearchOpen && <section className="message-search-panel" aria-label="Suhbatdagi qidiruv">
           <div className="message-search-field"><Search size={18}/><input autoFocus aria-label="Xabar ichidan qidirish" maxLength={100} value={messageQuery} onChange={e => {setMessageResults([]); setMessageSearchBusy(true); setMessageQuery(e.target.value);}} placeholder="Xabar matnini qidiring"/><button className="icon-btn" aria-label="Xabar qidiruvini yopish" onClick={() => {setMessageSearchOpen(false);setMessageQuery('');setMessageResults([]);}}><X size={18}/></button></div>
@@ -467,12 +479,12 @@ export default function Messenger() {
     </section>
 
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Yopish"><X size={15} /></button></div>}
-    {profileOpen && <div className="modal-backdrop" onClick={() => setProfileOpen(false)}><div className="profile-modal" role="dialog" aria-modal="true" aria-label="Profilni tahrirlash" onClick={e => e.stopPropagation()}>
-      <div className="modal-top"><h2>Shaxsiy profil</h2><button className="icon-btn" onClick={() => setProfileOpen(false)}><X /></button></div>
+    <dialog ref={profileDialog} className="profile-modal" aria-label="Profilni tahrirlash" onCancel={() => setProfileOpen(false)} onClose={() => setProfileOpen(false)}>
+      <div className="modal-top"><h2>Shaxsiy profil</h2><button className="icon-btn" aria-label="Profilni yopish" onClick={() => setProfileOpen(false)}><X /></button></div>
       <div className="profile-identity"><Avatar user={me} size="large" /><strong>{nameOf(me)}</strong><span>@{me.username}</span></div>
-      <form onSubmit={saveProfile} className="profile-fields"><label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label><label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label><label>Bio<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label><button className="button-primary" disabled={profileBusy} type="submit">{profileBusy ? 'Saqlanmoqda...' : 'O‘zgarishlarni saqlash'}</button></form>
+      <form onSubmit={saveProfile} className="profile-fields"><label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label><label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label><label>O‘zim haqimda<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label><button className="button-primary" disabled={profileBusy} type="submit">{profileBusy ? 'Saqlanmoqda...' : 'O‘zgarishlarni saqlash'}</button></form>
       <div className="profile-notice"><CircleHelp size={15} /> Email: {me.email}</div>
       <button className="logout-row" onClick={logout}><LogOut size={17} /> Akkauntdan chiqish</button>
-    </div></div>}
+    </dialog>
   </main>;
 }

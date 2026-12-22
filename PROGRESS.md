@@ -1,5 +1,15 @@
 # Uzbekgram — closed beta progress
 
+<<<<<<< HEAD
+=======
+## Web GUI refresh
+
+- Web-only changes: shared green Uzbekgram branding, readable conversation/message typography, larger controls, unread filter and search entry points. Native Android code and API contracts are unchanged.
+- Profile uses a native modal dialog with keyboard focus containment, Escape dismissal and scrolling on short screens. Fixed saved light theme being overwritten during initial rendering.
+- Passed: web TypeScript/production build, API production build, 3 structure tests, and six Chromium GUI configurations (320, 390, 1440 px; light/dark). Scenarios: invalid email code, unread filtering, people search, profile save, short-screen dialog/Escape, reply context, offline-send protection and no horizontal overflow/runtime errors.
+- GUI tests use isolated HTTP fixtures; live email/socket/database integration was not rerun for this UI-only change. `node tests/web-gui.mjs` with the web server running; set CHROMIUM_PATH and UZBEKGRAM_WEB_URL as needed.
+- Render production deployment is pending. Existing database and deployment configuration were not modified.
+
 ## Email sign-in and Android interface
 
 - The hosted registration and login screens use one email and six-digit-code flow. A verified new email creates an account. A verified existing email keeps the same user ID and chat history, and the first verified login revokes older sessions. Email-only mode disables invite, password, and Google sign-in routes.

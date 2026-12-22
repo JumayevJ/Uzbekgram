@@ -1,7 +1,7 @@
 'use client';
 
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Inbox, Mail, MessageCircleMore } from 'lucide-react';
+import { ArrowRight, Inbox, Mail } from 'lucide-react';
 import { api } from '../lib/api';
 
 type Attempt = { attemptId: string; resendAfter: number };
@@ -53,9 +53,9 @@ export default function EmailAuthForm() {
   return <main className="email-auth">
     <div className="email-auth-frame">
       <aside className="email-auth-brand" aria-label="Uzbekgram">
-        <div className="email-brand-name"><MessageCircleMore size={24} /><span>uzbekgram.</span></div>
+        <div className="email-brand-name"><img src="/brand.png" width="44" height="44" alt="" /><span>Uzbekgram</span></div>
         <div className="email-brand-art" aria-hidden="true"><div className="email-orbit" /><div className="email-art-mail"><Mail size={60} strokeWidth={1.35} /></div><span className="email-art-star">✦</span></div>
-        <h2>Suhbatlaringiz bir joyda</h2>
+        <div className="auth-story"><span className="auth-eyebrow">YAQINLAR DOIMO YAQIN</span><h2>Bir xabar.<br/>Yangi suhbat.</h2></div>
         <p>Yaqinlaringizni toping va xabar, ovoz yoki fayl ulashing.</p>
       </aside>
       <section className="email-auth-card" aria-labelledby="email-auth-title">
@@ -63,8 +63,9 @@ export default function EmailAuthForm() {
         <h1 id="email-auth-title">{attempt ? 'Emailingizni tekshiring' : 'Email orqali kirish'}</h1>
         {attempt ? <p><strong>{email}</strong> manziliga 6 xonali kod yuborildi. Xat ko‘rinmasa, spam papkasini ham tekshiring.</p> : <p>Bitta kod bilan kiring. Bu birinchi tashrifingiz bo‘lsa, hisobingiz avtomatik yaratiladi.</p>}
         <form className="email-auth-form" onSubmit={submit}>
-          {attempt ? <label>Kirish kodi<input ref={codeField} className="email-code" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" required /></label>
+          {attempt ? <label>Kirish kodi<input ref={codeField} className="email-code" aria-describedby="code-help" value={code} onChange={event => { setCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" required /></label>
             : <label>Email manzili<input value={email} onChange={event => setEmail(event.target.value)} type="email" autoComplete="email" maxLength={254} placeholder="siz@example.com" required /></label>}
+          {attempt && <small id="code-help" className="code-help">Emaildagi 6 xonali kodni kiriting yoki nusxalab joylang.</small>}
           {error && <div className="form-error" role="alert">{error}</div>}
           <button className="email-auth-primary" type="submit" disabled={busy || (attempt !== null && code.length !== 6)}>{busy ? 'Kuting…' : attempt ? 'Tasdiqlash' : 'Kod yuborish'} <ArrowRight size={18} aria-hidden="true" /></button>
         </form>
