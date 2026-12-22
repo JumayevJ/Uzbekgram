@@ -35,15 +35,18 @@ def visible_above_keyboard(label):
     print(label, 'visible above keyboard', bounds, flush=True)
 
 def talkback_activate(label, screenshot=None):
-    node = item(label)
-    node.click()  # Explore by touch puts accessibility focus on this target.
+    bounds = item(label).info['bounds']
+    x = str((bounds['left'] + bounds['right']) // 2)
+    y = str((bounds['top'] + bounds['bottom']) // 2)
+    # Shell touchscreen events go through TalkBack touch exploration. The
+    # observer's injected clicks can activate controls directly on this image.
+    adb('shell', 'input', 'touchscreen', 'tap', x, y)
     time.sleep(1)
     if screenshot:
         snapshot(screenshot)
-    bounds = node.info['bounds']
-    d.double_click((bounds['left'] + bounds['right']) / 2,
-                   (bounds['top'] + bounds['bottom']) / 2, duration=0.12)
+    adb('shell', f'input touchscreen tap {x} {y}; input touchscreen tap {x} {y}')
     time.sleep(1)
+
 
 adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
 adb('shell', 'wm', 'size', os.environ.get('SCREEN_SIZE', '640x1300'))
