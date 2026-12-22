@@ -50,7 +50,7 @@ jobs:
             sleep 2
           done
           test -n "$endpoint" || { cat /tmp/tunnel.log; exit 1; }
-          curl --retry 6 --retry-all-errors --retry-delay 3 --fail "$endpoint/api/health"
+          curl --retry 60 --retry-all-errors --retry-delay 3 --max-time 10 --fail "$endpoint/api/health"
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
