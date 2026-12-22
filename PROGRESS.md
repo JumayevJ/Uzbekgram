@@ -1,5 +1,14 @@
 # Uzbekgram — closed beta progress
 
+## Android interface 0.5.1
+
+- Continued from `email-code-mobile-ui` at `194d565`, two commits ahead of `main`. The email-code, session and messaging API contracts are unchanged.
+- The sign-in form uses a compact header when the available height drops below 510 px. Profile fields scroll independently of the save button. The inbox combines the logo, title and connection status into one row. A message's text and timestamp share a single action target, and the composer displays Send when there is text to send.
+- Browser simulations passed at widths of 320 and 390 px in both light and dark themes. Each exercised email-code rejection, resend and paste, unread filtering, starting a chat from a search result, send, reply and profile save. With 55 fixture messages, an incoming message preserved the reading position. A long name and a 153-message unread count were also tested at 320 px.
+- The email and code inputs, confirm button and profile save button were checked in a 350 px-high simulated viewport. Native modules, socket events and API responses used local fixtures. On-device soft-keyboard behavior and TalkBack have not been verified.
+- Mobile TypeScript, Android Expo export, three structure checks and API/web production builds passed. [Before/after screenshots](mobile/screenshots/0.5.1) compare the same fixtures and viewport on 0.5.0 and 0.5.1.
+- The [GitHub Android build](https://github.com/JumayevJ/Uzbekgram/actions/runs/50946930847) passed for `601fed7`. The workflow checked the Render origin in the APK and uploaded [Uzbekgram Android 0.5.1](https://github.com/JumayevJ/Uzbekgram/actions/runs/50946930847/artifacts/17499634712) (version code 3). GitHub reports artifact expiry on January 5, 2027.
+
 ## Android interface 0.5.0
 
 - The Android interface has a shared light and dark palette, a six-cell email code field with paste support, an unread filter, labeled navigation, conversation timestamps, and a profile sheet. Theme selection is stored on the device.
