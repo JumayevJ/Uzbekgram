@@ -8,7 +8,7 @@ This Expo React Native application uses the same API and PostgreSQL data as the 
 
 Open the repository's Actions tab → **Uzbekgram Android APK** → select a successful run → **Artifacts → Uzbekgram-Android**. Extract the ZIP to obtain `Uzbekgram.apk`. The CI artifact uses a development signing key for closed beta testing. New installs start with `https://uzbekgram-beta.onrender.com` filled in. The origin remains editable for other trusted HTTPS environments. Existing sessions keep the origin they were created with. The workflow checks that the configured origin is present in the bundled app before uploading the APK.
 
-See [PROGRESS.md](../PROGRESS.md) for the latest verified APK. Actions artifacts are retained for 14 days.
+Download [Android 0.5.2 APK](https://github.com/JumayevJ/Uzbekgram/releases/download/android-v0.5.2/Uzbekgram-0.5.2.apk). See [PROGRESS.md](../PROGRESS.md) for verification details. Actions artifacts are retained for 14 days.
 
 To change the API origin, open **Server sozlamalari**. The field accepts a hostname or a full HTTPS login page URL. **Standart manzilni tiklash** restores the beta origin.
 

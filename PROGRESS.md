@@ -7,7 +7,7 @@
 - Mobile TypeScript, Android Expo export, three structure checks and separate API/web production builds passed locally. The root build wrapper cannot resolve npm in this Windows bootstrap; both workspace builds ran successfully through the same npm CLI directly.
 - The [final APK build](https://github.com/JumayevJ/Uzbekgram/actions/runs/51019951028) passed for `b5232a9`. All four [native emulator runs](https://github.com/JumayevJ/Uzbekgram/actions/runs/51033264920) passed at 320/390 dp in light/dark, including the 320 dp dark retry. Email and invalid-code handling, profile persistence, chat composer bounds, and code/profile controls with TalkBack bound were checked. Test fixtures live only in the disposable runner, with no real email delivery or database credentials. These are injected-control checks with the real TalkBack service bound; human gesture recognition and spoken Uzbek pronunciation are not verified.
 
-- APK SHA-256: `7d4daa2d7a2eada13c592b1ab415bf26fa1c87dbee3900c3c48040752e894250`. [Native before/after screenshots](mobile/screenshots/0.5.2). Publication is running with APK/evidence hash matching.
+- APK SHA-256: `7d4daa2d7a2eada13c592b1ab415bf26fa1c87dbee3900c3c48040752e894250`. [Native before/after screenshots](mobile/screenshots/0.5.2). APK/evidence hashes matched. The Actions release token returned 403; publication uses the existing authenticated GitHub connection. Release: https://github.com/JumayevJ/Uzbekgram/releases/tag/android-v0.5.2.
 
 ## Android interface 0.5.1
 
