@@ -117,6 +117,13 @@ export default function EmailSignIn({ colors, server, defaultServer, onServerCha
                 <Text style={[styles.label, { color: colors.text }]}>Kirish kodi</Text>
                 <Text selectable style={[styles.email, { color: colors.accent }]}>{email.trim()}</Text>
                 <View style={styles.codeField}>
+                  <TextInput
+                    ref={codeInput} accessibilityLabel="Kirish kodi" value={code}
+                    onChangeText={value => { if (busy) return; setCode(value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+                    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+                    keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code"
+                    returnKeyType="done" onSubmitEditing={() => void submit()} caretHidden style={styles.codeInput}
+                  />
                   <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={styles.cells}>
                     {Array.from({ length: 6 }, (_, index) => (
                       <View key={index} style={[styles.cell, {
@@ -127,13 +134,6 @@ export default function EmailSignIn({ colors, server, defaultServer, onServerCha
                       </View>
                     ))}
                   </View>
-                  <TextInput
-                    ref={codeInput} accessibilityLabel="Kirish kodi" value={code} editable={!busy}
-                    onChangeText={value => { setCode(value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
-                    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-                    keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code"
-                    returnKeyType="done" onSubmitEditing={() => void submit()} caretHidden style={styles.codeInput}
-                  />
                 </View>
 
               </>
@@ -143,7 +143,7 @@ export default function EmailSignIn({ colors, server, defaultServer, onServerCha
                 <View style={[styles.field, { backgroundColor: colors.field, borderColor: focused ? colors.accent : colors.line }]}>
                   <Icon name="mail" color={colors.muted} size={19} />
                   <TextInput
-                    accessibilityLabel="Email manzili" value={email} editable={!busy} onChangeText={setEmail}
+                    accessibilityLabel="Email manzili" value={email} onChangeText={value => { if (!busy) setEmail(value); }}
                     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} keyboardType="email-address"
                     textContentType="emailAddress" autoComplete="email" autoCapitalize="none" autoCorrect={false}
                     maxLength={254} placeholder="siz@example.com" placeholderTextColor={colors.muted}
