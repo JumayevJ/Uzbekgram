@@ -66,6 +66,8 @@ try:
     item('Kirish kodi').set_text('999999')
     item('Kodni tasdiqlash').click()
     assert d(text='Kod noto‘g‘ri.').exists(timeout=15)
+    item('Kirish kodi').click()
+    time.sleep(2)
     snapshot('code-error-keyboard')
     visible_above_keyboard('Kodni tasdiqlash')
     item('Kirish kodi').set_text('012345')

@@ -41,14 +41,16 @@ jobs:
       - name: Start isolated fixture endpoint
         run: |
           python mobile/tests/emulator/fixture.py > /tmp/fixture.log 2>&1 &
-          curl -fLsS https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          curl --retry 4 --retry-delay 3 -fLsS https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
           chmod +x /tmp/cloudflared
           /tmp/cloudflared tunnel --url http://127.0.0.1:8765 --no-autoupdate > /tmp/tunnel.log 2>&1 &
-          for i in $(seq 1 30); do
+          for i in $(seq 1 90); do
             endpoint=$(grep -oE 'https://[a-z-]+\.trycloudflare.com' /tmp/tunnel.log | head -1)
             if [ -n "$endpoint" ]; then echo "FIXTURE_ORIGIN=$endpoint" >> "$GITHUB_ENV"; break; fi
             sleep 2
           done
+          test -n "$endpoint" || { cat /tmp/tunnel.log; exit 1; }
+          curl --retry 6 --retry-all-errors --retry-delay 3 --fail "$endpoint/api/health"
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
