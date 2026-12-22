@@ -8,3 +8,7 @@
 - Native tests use a standalone release APK and real Android Gboard/TalkBack. The observer injects control taps while verifying TalkBack is bound; this is not a human gesture or speech-quality test. Their HTTPS server is an isolated in-memory test fixture. They do not verify production email, live Socket.IO delivery or physical devices.
 - No schema changes, database writes, credential changes or deployed server changes in this task.
 - The APK workflow uses beta/debug signing. Store distribution signing, physical devices, Uzbek speech pronunciation and iOS remain outside the current verification.
+
+## Web GUI refresh
+
+Six Chromium viewport/theme combinations passed using isolated HTTP fixtures. Web/API production builds and structure tests passed. Native dialog focus/Escape and profile save were exercised. Production deployment and live socket delivery were not tested in this UI task.

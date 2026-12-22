@@ -1,0 +1,40 @@
+import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+const base=process.env.UZBEKGRAM_WEB_URL||'http://localhost:3000';
+await mkdir('web-evidence',{recursive:true});
+try {for(const width of [320,390,1440])for(const theme of ['light','dark']){
+ const context=await browser.newContext({viewport:{width,height:width===1440?900:844}});
+ await context.addInitScript(t=>localStorage.setItem('uzbekgram-theme',t),theme);
+ const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ let user={id:'me',username:'sinov',firstName:'Sinov',lastName:'Foydalanuvchi',bio:'',email:'test@example.test'};
+ const peer={...user,id:'peer',username:'aziza',firstName:'Aziza',lastName:'Abdullayeva — juda uzun ism'};
+ const msg={id:'m1',clientId:'c1',conversationId:'chat1',senderId:'peer',content:'Assalomu alaykum! Bugungi uchrashuv soat nechada boshlanadi?',createdAt:new Date().toISOString(),reactions:[],receipts:[],deletedAt:null,editedAt:null};
+ await page.route('**/api/**',async r=>{
+ const path=new URL(r.request().url()).pathname;let json=[];let status=200;
+ if(path==='/api/auth/me')json={user};
+ if(path==='/api/conversations')json=[{id:'chat1',peer,unreadCount:153,lastMessage:msg},{id:'chat2',peer:{...peer,id:'other',firstName:'Bekzod'},unreadCount:0,lastMessage:null}];
+ if(path.includes('/messages'))json={messages:[msg],nextCursor:null};
+ if(path==='/api/users/search')json=[peer];
+ if(path==='/api/users/me'){user={...user,...r.request().postDataJSON()};json=user;}
+ if(path.endsWith('/start'))json={attemptId:'fixture',resendAfter:1};
+ if(path.endsWith('/verify')){status=401;json={message:'Kod noto‘g‘ri.'};}
+ await r.fulfill({status,json});
+ });
+ await page.goto(base+'/login');await page.getByLabel('Email manzili').fill('test@example.test');await page.getByRole('button',{name:'Kod yuborish'}).click();await page.getByLabel('Kirish kodi').fill('123456');await page.getByRole('button',{name:'Tasdiqlash',exact:true}).click();await page.getByRole('alert').filter({hasText:'Kod noto‘g‘ri.'}).waitFor();
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.screenshot({path:`web-evidence/login-${width}-${theme}.png`});
+ await page.goto(base+'/chat');await page.getByRole('heading',{name:'Suhbatlar',exact:true}).waitFor();
+ assert(await page.locator('.messenger').evaluate((e,t)=>e.classList.contains('theme-'+t),theme));
+ await page.getByRole('button',{name:/O‘qilmagan/}).click();assert.equal(await page.locator('.conversation-item').count(),1);
+ await page.getByRole('button',{name:'Barchasi',exact:true}).click();assert.equal(await page.locator('.conversation-item').count(),2);
+ await page.getByRole('button',{name:'Yangi suhbat',exact:true}).click();assert(await page.getByLabel('Foydalanuvchilarni qidirish').evaluate(e=>e===document.activeElement));
+ await page.getByLabel('Foydalanuvchilarni qidirish').fill('aziza');await page.locator('.conversation-item').filter({hasText:'@aziza'}).waitFor();await page.getByLabel('Qidiruvni tozalash').click();
+ await page.screenshot({path:`web-evidence/inbox-${width}-${theme}.png`});
+ await page.getByRole('button',{name:'Mening profilim',exact:true}).click();await page.getByRole('dialog').waitFor();await page.getByLabel('Ism',{exact:true}).fill('Yangilangan');await page.getByRole('button',{name:'O‘zgarishlarni saqlash'}).click();await page.getByRole('status').filter({hasText:'Profil saqlandi'}).waitFor();assert.equal(user.firstName,'Yangilangan');
+ await page.getByRole('button',{name:'Mening profilim',exact:true}).click();await page.setViewportSize({width,height:400});await page.getByRole('button',{name:'O‘zgarishlarni saqlash'}).scrollIntoViewIfNeeded();await page.screenshot({path:`web-evidence/profile-${width}-${theme}.png`});await page.keyboard.press('Escape');assert.equal(await page.getByRole('dialog').count(),0);await page.setViewportSize({width,height:width===1440?900:844});
+ await page.locator('.conversation-item').first().click();await page.getByLabel('Xabar matni').waitFor();await page.getByRole('button',{name:'Javob berish',exact:true}).click();await page.getByLabel('Xabar matni').fill('Soat 15:00 da.');assert.equal(await page.locator('.composer-context').count(),1);assert(await page.getByRole('button',{name:'Xabar yuborish',exact:true}).isDisabled());
+ await page.screenshot({path:`web-evidence/chat-${width}-${theme}.png`});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
+ await context.close();console.log(`PASS ${width} ${theme}: OTP error, filter, search, profile save/Escape, reply, offline send, no overflow/errors`);
+}}finally{await browser.close();}

@@ -5,3 +5,8 @@
 3. Follow the existing backend roadmap in PROGRESS.md. Do not rerun completed migrations or seed production data.
 
 Keep Android APK build artifacts traceable to commits. Native IME verification is required for future keyboard changes; a resized browser alone is insufficient.
+
+## Web next steps
+
+- Deploy and visually smoke-test the web refresh on Render.
+- Extend keyboard/screen-reader checks to conversation menus and message actions.

@@ -1,5 +1,13 @@
 # Uzbekgram — closed beta progress
 
+## Web GUI refresh
+
+- Web-only changes: shared green Uzbekgram branding, readable conversation/message typography, larger controls, unread filter and search entry points. Native Android code and API contracts are unchanged.
+- Profile uses a native modal dialog with keyboard focus containment, Escape dismissal and scrolling on short screens. Fixed saved light theme being overwritten during initial rendering.
+- Passed: web TypeScript/production build, API production build, 3 structure tests, and six Chromium GUI configurations (320, 390, 1440 px; light/dark). Scenarios: invalid email code, unread filtering, people search, profile save, short-screen dialog/Escape, reply context, offline-send protection and no horizontal overflow/runtime errors.
+- GUI tests use isolated HTTP fixtures; live email/socket/database integration was not rerun for this UI-only change. `node tests/web-gui.mjs` with the web server running; set CHROMIUM_PATH and UZBEKGRAM_WEB_URL as needed.
+- Render production deployment is pending. Existing database and deployment configuration were not modified.
+
 ## Android keyboard and TalkBack regression — 0.5.2
 
 - Installed the published 0.5.1 release APK on a real Android API 35 Google APIs x86_64 emulator in GitHub Actions. At 320 dp width Gboard covered the email field and action; the container did not shrink, so the existing compact-header condition never activated. Evidence: [0.5.1 emulator run](https://github.com/JumayevJ/Uzbekgram/actions/runs/50949690863).
