@@ -34,10 +34,12 @@ def visible_above_keyboard(label):
     print(label, 'visible above keyboard', bounds, flush=True)
 
 adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
-adb('shell', 'wm', 'size', '640x1300')
+adb('shell', 'wm', 'size', os.environ.get('SCREEN_SIZE', '640x1300'))
+adb('shell', 'cmd', 'uimode', 'night', os.environ.get('NIGHT_MODE', 'no'))
 adb('shell', 'wm', 'density', '320')
 adb('install', '-r', 'apk/Uzbekgram.apk')
 d = u2.connect()
+d.implicitly_wait(10)
 results = {}
 try:
     d.app_start(APP)
@@ -46,6 +48,9 @@ try:
     item('HTTPS server manzili').set_text(os.environ['FIXTURE_ORIGIN'])
     d.press('back')
     item('Server sozlamalarini yopish').click()
+    time.sleep(2)
+    item('Email manzili').click()
+    time.sleep(2)
     item('Email manzili').set_text('android@example.test')
     time.sleep(2)
     snapshot('email-keyboard')
@@ -67,7 +72,73 @@ try:
     snapshot('profile-keyboard')
     visible_above_keyboard('Ism')
     visible_above_keyboard('Profilni saqlash')
+    item('Ism').set_text('Android Sinov')
+    item('Profilni saqlash').click()
+    assert d(text='Profil saqlandi.').exists(timeout=15)
+    item('Profil').click()
+    assert item('Ism').get_text() == 'Android Sinov'
+    item('Profilni yopish').click()
     results['keyboard'] = 'passed'
+
+    item('Profil').click()
+    d(scrollable=True).scroll.to(description='Hisobdan chiqish')
+    item('Hisobdan chiqish').click()
+    assert item('Email manzili').exists(timeout=15)
+    item('Email manzili').click()
+    time.sleep(2)
+    item('Email manzili').set_text('android@example.test')
+    item('Kod yuborish').click()
+    assert item('Kirish kodi').exists(timeout=30)
+    item('Kirish kodi').set_text('012345')
+    d.press('back')
+
+    # Actual installed TalkBack, not only a UIAutomator accessibility-tree check.
+    service = 'com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService'
+    adb('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services', service)
+    adb('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1')
+    time.sleep(5)
+    snapshot('talkback-onboarding')
+    # Bring our existing task in front of the first-run tutorial.
+    adb('shell', 'am', 'start', '-n', APP + '/.MainActivity')
+    time.sleep(3)
+    state = adb('shell', 'dumpsys', 'accessibility')
+    assert 'touchExplorationEnabled=true' in state, 'TalkBack touch exploration not enabled'
+    (OUT / 'talkback-enabled.txt').write_text(state)
+    item('Kirish kodi').click()
+    time.sleep(1)
+    adb('shell', 'input', 'keycombination', '57', '66')
+    time.sleep(2)
+    snapshot('talkback-code-keyboard')
+    visible_above_keyboard('Kirish kodi')
+    visible_above_keyboard('Kodni tasdiqlash')
+    item('Kodni tasdiqlash').click()
+    time.sleep(1)
+    snapshot('talkback-code-confirm-focus')
+    adb('shell', 'input', 'keycombination', '57', '66')
+    assert item('Profil').exists(timeout=15)
+    results['talkback_code_activation'] = 'passed'
+    item('Profil').click()  # One tap puts TalkBack focus on the target.
+    time.sleep(1)
+    snapshot('talkback-profile-focus')
+    adb('shell', 'input', 'keycombination', '57', '66')  # Alt+Enter: TalkBack activate.
+    assert item('Ism').exists(timeout=10)
+    item('Ism').click()
+    time.sleep(1)
+    adb('shell', 'input', 'keycombination', '57', '66')
+    time.sleep(2)
+    snapshot('talkback-name-keyboard')
+    visible_above_keyboard('Profilni saqlash')
+    # Navigate once using TalkBack, then focus and activate the labeled save action.
+    adb('shell', 'input', 'keycombination', '57', '22')
+    snapshot('talkback-next-item')
+    item('Profilni saqlash').click()
+    time.sleep(1)
+    snapshot('talkback-save-focus')
+    adb('shell', 'input', 'keycombination', '57', '66')
+    assert d(text='Profil saqlandi.').exists(timeout=15)
+    results['talkback_profile_activation'] = 'passed'
+    (OUT / 'talkback-service.txt').write_text(adb('shell', 'dumpsys', 'activity', 'service', 'TalkBackService'))
+
 finally:
     snapshot('last-screen')
     packages = adb('shell', 'pm', 'list', 'packages')

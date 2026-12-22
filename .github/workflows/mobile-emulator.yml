@@ -1,22 +1,32 @@
 name: Android keyboard and accessibility
 on:
-  push:
-    branches: [email-code-mobile-ui]
-    paths: ['mobile/tests/emulator/**', '.github/workflows/mobile-emulator.yml']
   workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Successful Android APK workflow run to test
+        required: true
+        default: '50951024796'
 permissions:
   contents: read
   actions: read
 jobs:
   emulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        screen: ['640x1300', '780x1688']
+        night: ['no', 'yes']
     runs-on: ubuntu-latest
+    env:
+      SCREEN_SIZE: ${{ matrix.screen }}
+      NIGHT_MODE: ${{ matrix.night }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: Uzbekgram-Android
-          run-id: 50946930847
+          run-id: ${{ inputs.apk_run_id }}
           github-token: ${{ github.token }}
           path: apk
       - uses: actions/setup-python@v5
@@ -50,6 +60,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Android-emulator-evidence
+          name: Android-emulator-${{ matrix.screen }}-night-${{ matrix.night }}
           path: emulator-evidence/
           retention-days: 14
