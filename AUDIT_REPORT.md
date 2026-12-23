@@ -2,7 +2,7 @@
 
 ## Username editing — 2026-12-24
 
-Profile username updates are authenticated and rate limited. Server validation accepts 3–24 ASCII Latin letters, digits and underscores, normalizes to lowercase and relies on PostgreSQL's unique constraint for collision handling, including concurrent updates. Conflicts return 409 with an Uzbek explanation. Web/API production builds and web TypeScript checking passed. Render deploy `dep-dcm36vegekts73f78etg` for `a1c4400` became live. After API startup, hosted `/api/ready` returned `ok: true` and `/login` returned 200. A pre-start readiness probe got a transient 502 before the API began listening. No authenticated production username was changed. Full browser/database end-to-end verification has not been recorded; no hosted data or schema was modified.
+Username editing now checks the exact normalized candidate after a short debounce and gives available/taken/invalid status in the profile form. New and changed names require 5–24 ASCII Latin letters, digits or underscores; the unique database constraint remains authoritative. Existing 3–4 character names remain editable only as an unchanged value, so other profile edits continue to work. Manual registration now has the same 5-character minimum. API and web production builds and web TypeScript checking passed. This revision has not been deployed or exercised in an authenticated browser/database flow; no hosted data or schema was modified.
 
 ## Design refinement verification — 2026-12-23
 

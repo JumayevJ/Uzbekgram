@@ -37,6 +37,14 @@ export class ChatService {
     });
   }
 
+  async usernameAvailability(me: string, raw: unknown) {
+    if (typeof raw !== 'string') throw new BadRequestException('Username noto‘g‘ri.');
+    const username = raw.trim().toLowerCase();
+    if (!/^[a-z0-9_]{5,24}$/.test(username)) throw new BadRequestException('Username 5–24 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.');
+    const existing = await this.prisma.user.findUnique({ where: { username }, select: { id: true } });
+    return { available: !existing || existing.id === me };
+  }
+
   async updateProfile(me: string, input: any) {
     const now = Date.now();
     for (const [key, window] of this.profileWrites) if (window.expires <= now) this.profileWrites.delete(key);
@@ -47,10 +55,16 @@ export class ChatService {
     if (!input || typeof input !== 'object') throw new BadRequestException('Invalid profile');
     const data: { username?: string; firstName?: string; lastName?: string; bio?: string } = {};
     if (input.username !== undefined) {
-      if (typeof input.username !== 'string' || !/^[a-z0-9_]{3,24}$/i.test(input.username.trim())) {
-        throw new BadRequestException('Username 3–24 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.');
+      if (typeof input.username !== 'string') throw new BadRequestException('Username noto‘g‘ri.');
+      const username = input.username.trim().toLowerCase();
+      const valid = /^[a-z0-9_]{5,24}$/.test(username);
+      const legacyCurrent = !valid && /^[a-z0-9_]{3,4}$/.test(username)
+        ? await this.prisma.user.findUnique({ where: { id: me }, select: { username: true } })
+        : null;
+      if (!valid && legacyCurrent?.username !== username) {
+        throw new BadRequestException('Username 5–24 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.');
       }
-      data.username = input.username.trim().toLowerCase();
+      data.username = username;
     }
     if (input.firstName !== undefined) {
       if (typeof input.firstName !== 'string' || !input.firstName.trim() || input.firstName.length > 60) throw new BadRequestException('Invalid first name');
@@ -275,6 +289,11 @@ export class ChatController {
 
   @Get('users/search')
   search(@Req() req: AuthorizedRequest, @Query('q') q?: string) { return this.chats.searchUsers(req.authUser.id, q); }
+
+  @Get('users/username-availability')
+  usernameAvailability(@Req() req: AuthorizedRequest, @Query('username') username?: string) {
+    return this.chats.usernameAvailability(req.authUser.id, username);
+  }
 
   @Patch('users/me')
   profile(@Req() req: AuthorizedRequest, @Body() body: unknown) { return this.chats.updateProfile(req.authUser.id, body); }

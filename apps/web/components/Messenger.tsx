@@ -13,6 +13,8 @@ import { api, API_BASE, Conversation, Message, User } from '../lib/api';
 import { useTheme } from '../lib/useTheme';
 
 const REACTIONS = ['👍','❤️','😂','🔥','😮','😢'];
+const USERNAME_PATTERN = /^[a-z0-9_]{5,24}$/;
+type UsernameAvailability = 'current' | 'checking' | 'available' | 'taken' | 'invalid' | 'unavailable';
 type ReactionEvent = { messageId: string; conversationId: string; userId: string; emoji: string | null };
 type SendAck = { ok: boolean; message?: Message; error?: string };
 const dateTime = (value: string) => new Intl.DateTimeFormat('uz-UZ', { hour: '2-digit', minute: '2-digit' }).format(new Date(value));
@@ -75,6 +77,7 @@ export default function Messenger() {
   const [profile, setProfile] = useState({ username: '', firstName: '', lastName: '', bio: '' });
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState('');
+  const [usernameAvailability, setUsernameAvailability] = useState<UsernameAvailability>('current');
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const socketRef = useRef<Socket | null>(null);
@@ -89,6 +92,24 @@ export default function Messenger() {
   const restoringScroll = useRef<{height:number; top:number} | null>(null);
   const activeConversation = conversations.find(c => c.id === activeId);
   const peer = activeConversation?.peer ?? null;
+  const usernameCandidate = profile.username.trim().toLowerCase();
+  const usernameIsCurrent = !!me && usernameCandidate === me.username;
+  const usernameIsShortLegacy = usernameIsCurrent && (me?.username.length ?? 0) < 5;
+
+  useEffect(() => {
+    if (!me) return;
+    const candidate = profile.username.trim().toLowerCase();
+    if (candidate === me.username) { setUsernameAvailability('current'); return; }
+    if (!USERNAME_PATTERN.test(candidate)) { setUsernameAvailability('invalid'); return; }
+    setUsernameAvailability('checking');
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api<{ available: boolean }>(`/api/users/username-availability?username=${encodeURIComponent(candidate)}`)
+        .then(result => { if (!cancelled) setUsernameAvailability(result.available ? 'available' : 'taken'); })
+        .catch(() => { if (!cancelled) setUsernameAvailability('unavailable'); });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [me, profile.username]);
 
   useEffect(() => {
     api<{ user: User }>('/api/auth/me').then(({ user }) => {
@@ -392,7 +413,14 @@ export default function Messenger() {
   };
 
   const saveProfile = async (event: FormEvent) => {
-    event.preventDefault(); setProfileError(''); setProfileBusy(true);
+    event.preventDefault(); setProfileError('');
+    if (!usernameIsCurrent && !USERNAME_PATTERN.test(usernameCandidate)) {
+      setUsernameAvailability('invalid');
+      setProfileError('Username 5–24 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.');
+      return;
+    }
+    if (usernameAvailability === 'checking' || usernameAvailability === 'taken') return;
+    setProfileBusy(true);
     try {
       const updated = await api<User>('/api/users/me', { method: 'PATCH', body: JSON.stringify(profile) });
       setMe(previous => ({ ...previous!, ...updated }));
@@ -403,6 +431,16 @@ export default function Messenger() {
   };
 
   if (loading || !me) return <div className="boot-screen"><div className="brand-symbol"><MessageCircleMore /></div><p>Uzbekgram yuklanmoqda...</p></div>;
+
+  const usernameStatusText: Record<UsernameAvailability, string> = {
+    current: usernameIsShortLegacy ? 'Eski username saqlanadi. Yangisini tanlasangiz, kamida 5 belgi kiriting.' : 'Bu username sizniki.',
+    checking: 'Username tekshirilmoqda…',
+    available: 'Bu username bo‘sh.',
+    taken: 'Bu username band. Boshqasini tanlang.',
+    invalid: '5–24 belgi: lotin harflari, raqam yoki pastki chiziq (_).',
+    unavailable: 'Username’ni tekshirib bo‘lmadi. Saqlashda server qayta tekshiradi.',
+  };
+  const usernameServerError = profileError.startsWith('Bu username band');
 
   return <main className={`messenger theme-${theme} ${activeId ? 'has-chat' : ''}`}>
     <aside className="sidebar">
@@ -506,9 +544,11 @@ export default function Messenger() {
       <div className="modal-top"><h2>Shaxsiy profil</h2><button className="icon-btn" aria-label="Profilni yopish" onClick={() => setProfileOpen(false)}><X /></button></div>
       <div className="profile-identity"><Avatar user={me} size="large" /><strong>{nameOf(me)}</strong><span>@{me.username}</span></div>
       <form onSubmit={saveProfile} className="profile-fields">
-        <label>Username<input required minLength={3} maxLength={24} pattern="[a-zA-Z0-9_]{3,24}" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" aria-describedby={profileError ? "username-help profile-error" : "username-help"} disabled={profileBusy} value={profile.username} onChange={e => { setProfileError(''); setProfile(current => ({ ...current, username: e.target.value })); }} /></label>
-        <small id="username-help" className="muted">3–24 ta lotin harfi, raqam yoki pastki chiziq (_). Harflar kichik ko‘rinishda saqlanadi.</small>
-        <label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label><label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label><label>O‘zim haqimda<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label>{profileError && <p id="profile-error" className="form-error" role="alert">{profileError}</p>}<button className="button-primary" disabled={profileBusy} type="submit">{profileBusy ? 'Saqlanmoqda...' : 'O‘zgarishlarni saqlash'}</button></form>
+        <label className="username-label">Username<span className="username-input"><span aria-hidden="true">@</span><input required minLength={usernameIsShortLegacy ? undefined : 5} maxLength={24} pattern={usernameIsShortLegacy ? undefined : '[a-zA-Z0-9_]{5,24}'} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" aria-describedby="username-help username-status" disabled={profileBusy} value={profile.username} onChange={e => { setProfileError(''); setProfile(current => ({ ...current, username: e.target.value })); }} /></span></label>
+        <small id="username-help" className="username-help">Profilingiz username orqali topiladi. 5–24 ta belgi ishlating; harflar kichik ko‘rinishda saqlanadi.</small>
+        <p id="username-status" className={`username-status username-${usernameAvailability}`} role={usernameAvailability === 'taken' ? 'alert' : 'status'} aria-live="polite">{usernameStatusText[usernameAvailability]}</p>
+        {usernameServerError && <p className="form-error" role="alert">{profileError}</p>}
+        <label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label><label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label><label>O‘zim haqimda<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label>{profileError && !usernameServerError && <p className="form-error" role="alert">{profileError}</p>}<button className="button-primary" disabled={profileBusy || usernameAvailability === 'checking' || usernameAvailability === 'taken' || usernameAvailability === 'invalid'} type="submit">{profileBusy ? 'Saqlanmoqda...' : usernameAvailability === 'checking' ? 'Username tekshirilmoqda…' : 'O‘zgarishlarni saqlash'}</button></form>
       <div className="profile-notice"><CircleHelp size={15} /> Email: {me.email}</div>
       <button className="logout-row" onClick={logout}><LogOut size={17} /> Akkauntdan chiqish</button>
     </dialog>

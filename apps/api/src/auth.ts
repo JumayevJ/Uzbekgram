@@ -53,7 +53,7 @@ export class AuthService {
     const lastName = String(input.lastName ?? '').trim();
     const password = input.password;
     if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254) throw new BadRequestException('Invalid email');
-    if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new BadRequestException('Username must contain 3–24 lowercase letters, digits or underscores');
+    if (!/^[a-z0-9_]{5,24}$/.test(username)) throw new BadRequestException('Username 5–24 ta kichik lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin');
     if (!firstName || firstName.length > 60 || lastName.length > 60) throw new BadRequestException('Invalid name');
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) throw new BadRequestException('Password must contain 8–128 characters');
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
