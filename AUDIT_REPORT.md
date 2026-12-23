@@ -1,5 +1,9 @@
 # Uzbekgram web audit
 
+## Username editing — 2026-12-24
+
+Profile username updates are authenticated and rate limited. Server validation accepts 3–24 ASCII Latin letters, digits and underscores, normalizes to lowercase and relies on PostgreSQL's unique constraint for collision handling, including concurrent updates. Conflicts return 409 with an Uzbek explanation. Web/API production builds and web TypeScript checking passed. Full browser/database end-to-end verification has not been recorded for this change; no hosted data or schema was modified.
+
 ## Design refinement verification — 2026-12-23
 
 Eight local Chromium viewport/theme configurations and a deterministic Socket.IO protocol fixture passed. The interaction test checks scroll position after an incoming event, multiline composer growth, actual send acknowledgement/reply linkage, menu Escape focus and profile save. TypeScript, API/web builds and three structure tests passed. Initial cold-page test revealed a pre-hydration native submit; disabling email submission until client readiness fixed it. Screenshot work stopped per user direction. Full WCAG certification and physical-device keyboards were not tested.

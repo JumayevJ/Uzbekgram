@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, ForbiddenException, Get, Injectable,
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpException, Injectable,
   NotFoundException, Param, Patch, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import { PrismaService } from './prisma';
@@ -20,6 +20,7 @@ const asId = (value: unknown) => {
 
 @Injectable()
 export class ChatService {
+  private readonly profileWrites = new Map<string, { count: number; expires: number }>();
   constructor(private readonly prisma: PrismaService) {}
 
   async searchUsers(me: string, raw: unknown) {
@@ -37,8 +38,20 @@ export class ChatService {
   }
 
   async updateProfile(me: string, input: any) {
+    const now = Date.now();
+    for (const [key, window] of this.profileWrites) if (window.expires <= now) this.profileWrites.delete(key);
+    const window = this.profileWrites.get(me) ?? { count: 0, expires: now + 5 * 60_000 };
+    if (window.count >= 30) throw new HttpException('Juda ko‘p urinish. Birozdan keyin qayta urinib ko‘ring.', 429);
+    window.count++;
+    this.profileWrites.set(me, window);
     if (!input || typeof input !== 'object') throw new BadRequestException('Invalid profile');
-    const data: { firstName?: string; lastName?: string; bio?: string } = {};
+    const data: { username?: string; firstName?: string; lastName?: string; bio?: string } = {};
+    if (input.username !== undefined) {
+      if (typeof input.username !== 'string' || !/^[a-z0-9_]{3,24}$/i.test(input.username.trim())) {
+        throw new BadRequestException('Username 3–24 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.');
+      }
+      data.username = input.username.trim().toLowerCase();
+    }
     if (input.firstName !== undefined) {
       if (typeof input.firstName !== 'string' || !input.firstName.trim() || input.firstName.length > 60) throw new BadRequestException('Invalid first name');
       data.firstName = input.firstName.trim();
@@ -52,7 +65,15 @@ export class ChatService {
       data.bio = input.bio.trim();
     }
     if (!Object.keys(data).length) throw new BadRequestException('No editable values provided');
-    return this.prisma.user.update({ where: { id: me }, data, select: PUBLIC_PROFILE });
+    try {
+      return await this.prisma.user.update({ where: { id: me }, data, select: PUBLIC_PROFILE });
+    } catch (error: unknown) {
+      // The database unique constraint also covers simultaneous rename requests.
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+        throw new ConflictException('Bu username band. Boshqasini tanlang.');
+      }
+      throw error;
+    }
   }
 
   async requireMember(userId: string, conversationId: string) {

@@ -1,5 +1,11 @@
 # Uzbekgram — closed beta progress
 
+## Username editing — 2026-12-24
+
+- Added username editing to the profile form. Usernames accept 3–24 Latin letters, digits or underscores, are stored lowercase and use the existing unique database constraint. A conflict returns HTTP 409 with a clear Uzbek message; simultaneous changes cannot claim the same username. Profile writes have an authenticated per-account in-memory limit.
+- Web and API production builds and the web TypeScript check passed. No database migration or production record changes were needed. End-to-end tests were not recorded as passed for this change.
+- Attachment UI remains unchanged; a separate storage quota decision is needed before enabling additional file types.
+
 ## Web design refinement — 2026-12-23
 
 - Replaced layered messenger CSS overrides with shared warm-light/forest-dark tokens across login, chat, menus and profile. Theme is applied before paint and storage failures are tolerated. Removed the external font request. Web only; no API, schema or Android changes.

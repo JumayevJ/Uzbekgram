@@ -72,8 +72,9 @@ export default function Messenger() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuContainer = useRef<HTMLDivElement>(null);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [profile, setProfile] = useState({ firstName: '', lastName: '', bio: '' });
+  const [profile, setProfile] = useState({ username: '', firstName: '', lastName: '', bio: '' });
   const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const socketRef = useRef<Socket | null>(null);
@@ -92,7 +93,7 @@ export default function Messenger() {
   useEffect(() => {
     api<{ user: User }>('/api/auth/me').then(({ user }) => {
       setMe(user);
-      setProfile({ firstName: user.firstName, lastName: user.lastName, bio: user.bio });
+      setProfile({ username: user.username, firstName: user.firstName, lastName: user.lastName, bio: user.bio });
     }).catch(() => router.replace('/login')).finally(() => setLoading(false));
   }, [router]);
 
@@ -115,7 +116,7 @@ export default function Messenger() {
   }, [menuOpen]);
   useEffect(() => { activeRef.current = activeId; }, [activeId]);
   useEffect(() => {
-    if (profileOpen) profileDialog.current?.showModal();
+    if (profileOpen) { setProfileError(''); profileDialog.current?.showModal(); }
     else profileDialog.current?.close();
   }, [profileOpen]);
   useEffect(() => {
@@ -391,12 +392,13 @@ export default function Messenger() {
   };
 
   const saveProfile = async (event: FormEvent) => {
-    event.preventDefault(); setProfileBusy(true);
+    event.preventDefault(); setProfileError(''); setProfileBusy(true);
     try {
       const updated = await api<User>('/api/users/me', { method: 'PATCH', body: JSON.stringify(profile) });
       setMe(previous => ({ ...previous!, ...updated }));
+      setProfile({ username: updated.username, firstName: updated.firstName, lastName: updated.lastName, bio: updated.bio });
       setProfileOpen(false); setNotice('Profil saqlandi.');
-    } catch (error) { setNotice(getError(error)); }
+    } catch (error) { setProfileError(getError(error)); }
     finally { setProfileBusy(false); }
   };
 
@@ -503,7 +505,10 @@ export default function Messenger() {
     <dialog ref={profileDialog} className="profile-modal" aria-label="Profilni tahrirlash" onCancel={() => setProfileOpen(false)} onClose={() => setProfileOpen(false)}>
       <div className="modal-top"><h2>Shaxsiy profil</h2><button className="icon-btn" aria-label="Profilni yopish" onClick={() => setProfileOpen(false)}><X /></button></div>
       <div className="profile-identity"><Avatar user={me} size="large" /><strong>{nameOf(me)}</strong><span>@{me.username}</span></div>
-      <form onSubmit={saveProfile} className="profile-fields"><label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label><label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label><label>O‘zim haqimda<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label><button className="button-primary" disabled={profileBusy} type="submit">{profileBusy ? 'Saqlanmoqda...' : 'O‘zgarishlarni saqlash'}</button></form>
+      <form onSubmit={saveProfile} className="profile-fields">
+        <label>Username<input required minLength={3} maxLength={24} pattern="[a-zA-Z0-9_]{3,24}" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" aria-describedby={profileError ? "username-help profile-error" : "username-help"} disabled={profileBusy} value={profile.username} onChange={e => { setProfileError(''); setProfile(current => ({ ...current, username: e.target.value })); }} /></label>
+        <small id="username-help" className="muted">3–24 ta lotin harfi, raqam yoki pastki chiziq (_). Harflar kichik ko‘rinishda saqlanadi.</small>
+        <label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label><label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label><label>O‘zim haqimda<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label>{profileError && <p id="profile-error" className="form-error" role="alert">{profileError}</p>}<button className="button-primary" disabled={profileBusy} type="submit">{profileBusy ? 'Saqlanmoqda...' : 'O‘zgarishlarni saqlash'}</button></form>
       <div className="profile-notice"><CircleHelp size={15} /> Email: {me.email}</div>
       <button className="logout-row" onClick={logout}><LogOut size={17} /> Akkauntdan chiqish</button>
     </dialog>
