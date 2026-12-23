@@ -4,7 +4,7 @@
 
 - Lokalda owner-only admin panel, moderation audit, username claim/transfer, akkauntni yumshoq yopish, public profilga yo‘naltirilgan qidiruv, qish tugmasi, privacy disclosure, guruhlar va public kanallar implement qilindi. API/web build, schema validation, structure tests va fixture GUI regression o‘tdi; backend integration va production migration hali bajarilmadi.
 - Keyingi: alohida PostgreSQL test bazasida ikkala additive migrationni qo‘llab, owner/non-owner, audit, username transfer, soft-delete, group membership, channel subscription va kanal posting huquqini tekshirish. Browser regression’ga snow persistence, public profile/direct chat va non-owner admin denial’ni qo‘shish.
-- Faqat shu testlar o‘tgach, commitni GitHub’ga yuborish va Render’dagi `autoDeployTrigger: off` servisga migration hamda kodni qo‘lda deploy qilish kerak. Mavjud main migrationlarga tegmaslik va production Neon’da reset/seed qilmaslik.
+- GitHub `main` va mavjud feature branchlari egasining author/committer nomi bilan yangilandi. Izolyatsiyalangan PostgreSQL tekshiruvidan keyin Render’dagi `autoDeployTrigger: off` servisga migration hamda kodni qo‘lda deploy qilish kerak. Mavjud migrationlarga tegmaslik va production Neon’da reset/seed qilmaslik.
 - Audit jadvali hozircha muddatsiz o‘sadi; keyin retention/export siyosatini belgilash kerak. Admin rate-limit va audit indekslarini real trafikda kuzatish kerak.
 
 ## Web next steps

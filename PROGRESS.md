@@ -8,7 +8,8 @@
 - Qidiruv natijasi endi alohida username profiliga olib boradi; profil ichidagi tugma private chat ochib, `/chat` sahifasida suhbatni tanlaydi. Qor tugmasi holatini localStorage’da saqlaydi. Kirish va chat menyusida xabarlar maxfiyligi ochiq tushuntiriladi.
 - Web’da guruh yaratish (a’zolarni qidirib tanlash), ochiq kanal yaratish/kuzatish, guruh xabarlari va kanal egasining postlash huquqi qo‘shildi. Shaxsiy chatlar `DIRECT` turida qoladi. `20261224_community_spaces` migratsiyasi mavjud jadvallarga suhbat turi, nom, tavsif, egasi va a’zo roli ustunlarini qo‘shadi.
 - O‘tgan tekshiruvlar: Prisma schema validation (dummy URL, DB ulanmagan), API/web production build, 3 structure testi va GUI regression 320/390/768/1440px light/dark’da o‘tdi (skrinshot yo‘q). GUI fixture guruh yaratish va kanal yaratish oynalarini ham 390px light’da bosib o‘tdi; real API membership/post ruxsatlarini tekshirmadi. Migrations `20261224_admin_controls` va `20261224_community_spaces` hali Neon/Render’ga qo‘llanmagan; admin, community yozish va username transferi real DB’da tekshirilmagan.
-- Render blueprint’da `autoDeployTrigger: off`. Yangi revision hozircha lokaldir; GitHub/Render deploy va production migration bajarilmadi.
+- GitHub `main`, `email-code-mobile-ui` va `web-gui-refresh` branchlari force-with-lease orqali yangilandi. Ularning commit author/committer ma’lumoti “Javohir Jumayev” va GitHub no-reply email’iga o‘tkazildi; fayl tarkibi va commit xabarlari saqlandi. `main`ga admin/community o‘zgarishlari ham yuborildi.
+- Render blueprint’da `autoDeployTrigger: off`. Render deploy va Neon production migration hali bajarilmadi; admin/community backend flow’lari izolyatsiyalangan Postgres’da tekshirilishi kerak.
 
 ## Username editing — 2026-12-24
 
