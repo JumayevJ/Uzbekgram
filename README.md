@@ -58,6 +58,16 @@ For testing, register **two different users** in two independent/incognito brows
 
 The API requires `DATABASE_URL`, `WEB_ORIGIN` and optionally `PORT`. Environment variable loading depends on the process environment; for Node 22, run the API with `node --env-file=.env` in a custom script if needed. Docker Compose supplies all required values automatically.
 
+## Owner admin
+
+The owner signs in with `jumayevdev@gmail.com` and opens **Admin panel** from the account menu or `/admin`. Set `UZBEKGRAM_OWNER_EMAIL` on the API only if the owner address changes. The API checks the authenticated account server-side; hiding the UI link is not the access control.
+
+The owner can rename accounts, explicitly claim an occupied username (the former owner receives a new unique name), close accounts, and read paginated private message history. Every admin history read and account/username change is recorded in `AdminAuditLog`; message content and session credentials are not copied into audit records. Closing an account revokes sessions and push devices, anonymizes profile/email, and preserves old messages. The additive `20261224_admin_controls` migration is applied by the normal `npm run db:deploy` deployment step.
+
+## Guruhlar va kanallar
+
+Suhbatlar yonidagi **Guruhlar** bo‘limidan yangi guruh ochib, kamida bitta mavjud foydalanuvchini tanlang. Guruh a’zolari xabar yuboradi. **Kanallar** bo‘limida egasi kanal nomi/tavsifini yaratadi; boshqa foydalanuvchilar katalogdan kuzatadi, faqat kanal egasi postlaydi. `20261224_community_spaces` migrationi eski direct chatlarni saqlaydi va ularni `DIRECT` turida qoldiradi.
+
 ## Tests
 
 ```bash
@@ -73,11 +83,11 @@ UZBEKGRAM_BROWSER_TEST=1 npm run check:browser
 
 ## Security notes
 
-Private chats are **server-managed**, not end-to-end encrypted. Admins with database access can technically access stored messages. Do not call this product E2EE or production-ready. Use TLS, production secret management, backups, stronger anti-abuse controls, monitoring, and a security review before public release. See `SECURITY.md`.
+Private chats are **server-managed**, not end-to-end encrypted. The owner can read message history from the admin panel; each history read is audited. Users are told this on sign-in and on the privacy page. Do not call this product E2EE or production-ready. Use TLS, production secret management, backups, stronger anti-abuse controls, monitoring, and a security review before public release. See `SECURITY.md`.
 
 ## Next features
 
-1. Fix any issues identified by real Docker integration tests.
+1. Test the admin migration and authorization/deletion/audit flows on an isolated PostgreSQL cluster, then deploy the migration and verify on Render.
 2. Implement forwarding, saved messages, pinned messages and expanded search.
 3. Add S3-compatible private media storage and safe uploads.
 4. Add group chats, channels, browser notifications and mobile push later.

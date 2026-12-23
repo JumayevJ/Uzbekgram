@@ -1,4 +1,4 @@
-# Codex continuation instructions
+# Uzbekgram continuation instructions
 
 - Read `PROGRESS.md`, `ARCHITECTURE.md`, `README.md`, and `SECURITY.md` first.
 - Preserve all existing data and verified working functionality.

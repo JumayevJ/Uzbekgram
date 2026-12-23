@@ -17,8 +17,11 @@ export type Message = {
 };
 export type Conversation = {
   id: string; updatedAt: string; peer: User | null;
+  type: 'DIRECT' | 'GROUP' | 'CHANNEL'; name: string | null; description: string; createdById: string | null;
+  memberCount: number; isOwner: boolean; members: (User & { role: 'OWNER' | 'MEMBER' })[];
   lastMessage: Message | null; unreadCount: number;
 };
+export type Channel = { id: string; name: string; description: string; createdById: string | null; memberCount: number; messageCount: number; isMember: boolean; creator: User | null };
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {

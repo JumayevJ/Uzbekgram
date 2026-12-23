@@ -8,6 +8,7 @@ import { ChatGateway } from './gateway';
 import { PrismaModule, PrismaService } from './prisma';
 import { PushController, PushService } from './push';
 import { MediaController } from './media';
+import { AdminController, AdminService, OwnerGuard } from './admin';
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 
 @Controller('api')
@@ -22,7 +23,7 @@ class HealthController {
 
 @Module({
   imports: [PrismaModule],
-  controllers: [HealthController, AuthController, GoogleAuthController, EmailAuthController, ChatController, MediaController, PushController],
-  providers: [AuthService, AuthGuard, EmailAuthService, BrevoMailer, ChatService, ChatGateway, PushService],
+  controllers: [HealthController, AuthController, GoogleAuthController, EmailAuthController, ChatController, MediaController, PushController, AdminController],
+  providers: [AuthService, AuthGuard, EmailAuthService, BrevoMailer, ChatService, ChatGateway, PushService, AdminService, OwnerGuard],
 })
 export class AppModule {}

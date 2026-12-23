@@ -1,5 +1,15 @@
 # Uzbekgram — closed beta progress
 
+## Egasi admin paneli, profil sahifasi va qish mavzusi — 2026-12-24
+
+- Faqat serverdagi `jumayevdev@gmail.com` egasi uchun `/admin` va `AuthGuard` ustidagi owner guard qo‘shildi. `UZBEKGRAM_OWNER_EMAIL` bilan egani deploymentda almashtirish mumkin. Admin foydalanuvchilarni qidiradi, ism/username’ni tahrirlaydi, akkauntni yumshoq yopadi va sahifalangan suhbat tarixini o‘qiydi.
+- Admin band username’ni egasiga berishni tanlasa, UI oldindan tasdiq so‘raydi; avvalgi egaga yangi noyob username beriladi. Akkaunt yopilganda shaxsiy profil/email anonim qilinadi, sessiyalar bekor qilinadi, push qurilmalari olib tashlanadi, xabarlar saqlanadi.
+- Admin panelga kirish, foydalanuvchi/suhbatlar ro‘yxati, profil va username o‘zgarishi, akkaunt yopish, username transferi hamda xabar tarixi sahifalarini ochish auditga yoziladi. Audit xabar matni, session tokeni yoki parolni saqlamaydi. Admin xabar javoblari va fayl metama’lumotini ko‘radi, fayl baytlarini emas.
+- Qidiruv natijasi endi alohida username profiliga olib boradi; profil ichidagi tugma private chat ochib, `/chat` sahifasida suhbatni tanlaydi. Qor tugmasi holatini localStorage’da saqlaydi. Kirish va chat menyusida xabarlar maxfiyligi ochiq tushuntiriladi.
+- Web’da guruh yaratish (a’zolarni qidirib tanlash), ochiq kanal yaratish/kuzatish, guruh xabarlari va kanal egasining postlash huquqi qo‘shildi. Shaxsiy chatlar `DIRECT` turida qoladi. `20261224_community_spaces` migratsiyasi mavjud jadvallarga suhbat turi, nom, tavsif, egasi va a’zo roli ustunlarini qo‘shadi.
+- O‘tgan tekshiruvlar: Prisma schema validation (dummy URL, DB ulanmagan), API/web production build, 3 structure testi va GUI regression 320/390/768/1440px light/dark’da o‘tdi (skrinshot yo‘q). GUI fixture guruh yaratish va kanal yaratish oynalarini ham 390px light’da bosib o‘tdi; real API membership/post ruxsatlarini tekshirmadi. Migrations `20261224_admin_controls` va `20261224_community_spaces` hali Neon/Render’ga qo‘llanmagan; admin, community yozish va username transferi real DB’da tekshirilmagan.
+- Render blueprint’da `autoDeployTrigger: off`. Yangi revision hozircha lokaldir; GitHub/Render deploy va production migration bajarilmadi.
+
 ## Username editing — 2026-12-24
 
 - Added profile username editing with `@` prefix, debounced exact availability feedback, clear empty/taken states, and a disabled Save button while checking. New and changed usernames accept 5–24 Latin letters, digits or underscores, normalize to lowercase, and use the existing database unique constraint as the final guard. A conflict returns HTTP 409 with a clear Uzbek message. Profile writes have an authenticated per-account in-memory limit.

@@ -10,11 +10,15 @@ try {for(const width of [320,390,768,1440])for(const theme of ['light','dark']){
  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  let user={id:'me',username:'sinov',firstName:'Sinov',lastName:'Foydalanuvchi',bio:'',email:'test@example.test'};
  const peer={...user,id:'peer',username:'aziza',firstName:'Aziza',lastName:'Abdullayeva — juda uzun ism'};
+ let groupCreated=false,channelCreated=false;
  const msg={id:'m1',clientId:'c1',conversationId:'chat1',senderId:'peer',content:'Assalomu alaykum! Bugungi uchrashuv soat nechada boshlanadi?',createdAt:new Date().toISOString(),reactions:[],receipts:[],deletedAt:null,editedAt:null};
  await page.route('**/api/**',async r=>{
  const path=new URL(r.request().url()).pathname;let json=[];let status=200;
  if(path==='/api/auth/me')json={user};
- if(path==='/api/conversations')json=[{id:'chat1',peer,unreadCount:153,lastMessage:msg},{id:'chat2',peer:{...peer,id:'other',firstName:'Bekzod'},unreadCount:0,lastMessage:null}];
+ if(path==='/api/conversations')json=[{id:'chat1',type:'DIRECT',name:null,description:'',createdById:null,memberCount:2,isOwner:false,members:[user,peer],peer,unreadCount:153,lastMessage:msg},{id:'chat2',type:'DIRECT',name:null,description:'',createdById:null,memberCount:2,isOwner:false,members:[user,{...peer,id:'other'}],peer:{...peer,id:'other',firstName:'Bekzod'},unreadCount:0,lastMessage:null},...(groupCreated?[{id:'group1',type:'GROUP',name:'Sinov guruhi',description:'',createdById:user.id,memberCount:2,isOwner:true,members:[user,peer],peer,unreadCount:0,lastMessage:null}]:[]),...(channelCreated?[{id:'channel1',type:'CHANNEL',name:'Mahalla xabarlari',description:'Yangiliklar',createdById:user.id,memberCount:2,isOwner:true,members:[user,peer],peer,unreadCount:0,lastMessage:null}]:[])];
+ if(path==='/api/groups'&&r.request().method()==='POST'){groupCreated=true;json={id:'group1'};}
+ if(path==='/api/channels'&&r.request().method()==='POST'){channelCreated=true;json={id:'channel1'};}
+ if(path==='/api/channels'&&r.request().method()==='GET')json=channelCreated?[{id:'channel1',name:'Mahalla xabarlari',description:'Yangiliklar',createdById:user.id,memberCount:2,messageCount:0,isMember:true,creator:user}]:[];
  if(path.includes('/messages'))json={messages:[msg],nextCursor:null};
  if(path==='/api/users/search')json=[peer];
  if(path==='/api/users/me'){user={...user,...r.request().postDataJSON()};json=user;}
@@ -35,6 +39,10 @@ try {for(const width of [320,390,768,1440])for(const theme of ['light','dark']){
  await page.getByRole('button',{name:'Mening profilim',exact:true}).click();await page.getByRole('dialog').waitFor();await page.getByLabel('Ism',{exact:true}).fill('Yangilangan');await page.getByRole('button',{name:'O‘zgarishlarni saqlash'}).click();await page.getByRole('status').filter({hasText:'Profil saqlandi'}).waitFor();assert.equal(user.firstName,'Yangilangan');
  await page.getByRole('button',{name:'Mening profilim',exact:true}).click();await page.setViewportSize({width,height:400});await page.getByRole('button',{name:'O‘zgarishlarni saqlash'}).scrollIntoViewIfNeeded();if(process.env.GUI_SCREENSHOTS==='1')await page.screenshot({path:`web-evidence/profile-${width}-${theme}.png`});await page.keyboard.press('Escape');assert.equal(await page.getByRole('dialog').count(),0);await page.setViewportSize({width,height:width===1440?900:844});
  await page.locator('.conversation-item').first().click();await page.getByLabel('Xabar matni').waitFor();await page.getByLabel('Xabar amallari',{exact:true}).click();await page.getByRole('button',{name:'Javob berish',exact:true}).click();await page.getByLabel('Xabar matni').fill('Soat 15:00 da.');assert.equal(await page.locator('.composer-context').count(),1);assert(await page.getByRole('button',{name:'Xabar yuborish',exact:true}).isDisabled());
+ if(width===390&&theme==='light'){
+  await page.getByLabel('Chatlar ro‘yxatiga qaytish').click();await page.getByLabel('Menyu').click();await page.getByRole('button',{name:'Guruh yaratish',exact:true}).click();await page.getByLabel('Guruh nomi').fill('Sinov guruhi');await page.getByLabel('A’zolarni qidirish').fill('aziza');await page.locator('.community-user-result').waitFor();await page.locator('.community-user-result').click();await page.getByRole('button',{name:'Guruh yaratish',exact:true}).click();await page.locator('.chat-contact strong').filter({hasText:'Sinov guruhi'}).waitFor();
+  await page.getByLabel('Chatlar ro‘yxatiga qaytish').click();await page.getByLabel('Menyu').click();await page.getByRole('button',{name:'Kanal yaratish',exact:true}).click();await page.getByLabel('Kanal nomi').fill('Mahalla xabarlari');await page.getByPlaceholder('Kanal mavzusi').fill('Yangiliklar');await page.getByRole('button',{name:'Kanal yaratish',exact:true}).click();await page.getByText('Mahalla xabarlari',{exact:true}).first().waitFor();await page.getByRole('button',{name:'Kanalga post yuborish',exact:true}).waitFor();
+ }
  if(process.env.GUI_SCREENSHOTS==='1')await page.screenshot({path:`web-evidence/chat-${width}-${theme}.png`});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
  await context.close();console.log(`PASS ${width} ${theme}: OTP error, filter, search, profile save/Escape, reply, offline send, no overflow/errors`);
 }}finally{await browser.close();}

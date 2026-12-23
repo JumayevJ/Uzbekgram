@@ -70,13 +70,15 @@ export class AuthService {
     const identity = String(input?.identity ?? '').trim().toLowerCase();
     const password = input?.password;
     if (!identity || identity.length > 254 || typeof password !== 'string' || password.length > 128) throw new UnauthorizedException('Invalid credentials');
-    const account = await this.prisma.user.findFirst({ where: { OR: [{ email: identity }, { username: identity }] } });
+    const account = await this.prisma.user.findFirst({ where: { deletedAt: null, OR: [{ email: identity }, { username: identity }] } });
     // Keep the failure message identical regardless of account existence.
     if (!account?.passwordHash || !(await argon2.verify(account.passwordHash, password))) throw new UnauthorizedException('Invalid credentials');
     return this.issueSession(account.id);
   }
 
   async issueSession(userId: string): Promise<{ user: PublicUser; token: string }> {
+    const active = await this.prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { id: true } });
+    if (!active) throw new UnauthorizedException('Bu akkaunt faol emas.');
     const token = randomBytes(32).toString('hex');
     const { user } = await this.prisma.session.create({
       data: { userId, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + MAX_AGE_MS) },
@@ -126,10 +128,11 @@ export class AuthService {
     if (!sid || !/^[0-9a-f]{64}$/.test(sid)) return null;
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: hashToken(sid) },
-      include: { user: { select: PUBLIC_USER } },
+      include: { user: { select: { ...PUBLIC_USER, deletedAt: true } } },
     });
-    if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) return null;
-    return session;
+    if (!session || session.user.deletedAt || session.revokedAt || session.expiresAt.getTime() <= Date.now()) return null;
+    const { deletedAt: _deletedAt, ...user } = session.user;
+    return { ...session, user };
   }
 
   async resolve(cookieHeader?: string, bearer?: string): Promise<PublicUser | null> {

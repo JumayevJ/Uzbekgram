@@ -1,5 +1,14 @@
 # Uzbekgram web audit
 
+## Admin panel va yangi navigatsiya — 2026-12-24
+
+- API/web production build, dummy `DATABASE_URL` bilan Prisma schema validation va 3 structure testi o‘tdi. GUI regression 320/390/768/1440 px light/dark’da o‘tdi; fixture 390px light’da group/channel create dialog/button flow’ni ham tekshirdi, admin va real backend authorization’ni emas. Test bazasida integration run qilinmadi. `scripts/integration.ts` ushbu checkout’da yo‘q; live suite faqat `UZBEKGRAM_LIVE_TEST=1` va ishga tayyor API bilan ishlaydi.
+- Owner access serverda sessiyadagi DB email bilan tekshiriladi. Admin endpointlari API guard’dan keyin owner guard qo‘llaydi. Har bir sahifalangan admin message-history so‘rovi, profil/username o‘zgarishi va akkaunt yopilishi audit yozadi. Auditda matn, token, hash yoki xat bayti yo‘q.
+- Akkauntni yopish additive `deletedAt` orqali amalga oshadi: session va push device’lar bekor/olib tashlanadi, email va profil anonim qilinadi, xabarlar/membership’lar saqlanadi. Sign-in, session resolve, qidiruv va direct-chat oqimlari yopilgan akkauntni faol deb qabul qilmaydi.
+- Admin user ro‘yxatida email ko‘rinadi; admin xabar endpointi private text va reply matnini beradi, attachment faqat mime/hajm metama’lumotini beradi. Bu xizmatda end-to-end shifrlash yo‘q. Login va chat menyusidan privacy sahifasiga kiriladi.
+- Migration hali Neon’da qo‘llanmagan, deploy amalga oshmagan. Shuning uchun production API’da admin ruxsatini, data migrationni, real username transfer/deletion’ni yoki chat tarixini tekshirdik deb bo‘lmaydi. GitHub push ham bajarilmadi.
+- Guruh/kanal schema migrationi mavjud `pairKey` qiymatlarini saqlab, faqat `pairKey`’ni nullable qiladi; eski suhbatlar default `DIRECT` qoladi. Guruh/kanal yaratish, kuzatish va kanal posting huquqi kodda bor, ammo PostgreSQL va browser-flow’da end-to-end tekshirilmadi.
+
 ## Username editing — 2026-12-24
 
 Username editing now checks the exact normalized candidate after a short debounce and gives available/taken/invalid status in the profile form. New and changed names require 5–24 ASCII Latin letters, digits or underscores; the unique database constraint remains authoritative. Existing 3–4 character names remain editable only as an unchanged value, so other profile edits continue to work. Manual registration now has the same 5-character minimum. API and web production builds and web TypeScript checking passed. This revision has not been deployed or exercised in an authenticated browser/database flow; no hosted data or schema was modified.

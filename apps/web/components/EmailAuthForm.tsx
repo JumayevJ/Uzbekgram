@@ -4,6 +4,8 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Inbox, Mail, Moon, Sun } from 'lucide-react';
 import { api } from '../lib/api';
 import { useTheme } from '../lib/useTheme';
+import WinterControl from './WinterControl';
+import Link from 'next/link';
 
 type Attempt = { attemptId: string; resendAfter: number };
 
@@ -54,6 +56,7 @@ export default function EmailAuthForm() {
 
   return <main className="email-auth">
     <button className="icon-btn auth-theme" aria-label="Mavzuni almashtirish" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={20}/> : <Moon size={20}/>}</button>
+    <WinterControl className="auth-winter" />
     <div className="email-auth-frame">
       <aside className="email-auth-brand" aria-label="Uzbekgram">
         <div className="email-brand-name"><img src="/brand.png" width="44" height="44" alt="" /><span>Uzbekgram</span></div>
@@ -76,6 +79,7 @@ export default function EmailAuthForm() {
           <button type="button" disabled={busy} onClick={() => { setAttempt(null); setCode(''); setError(''); }}>Emailni o‘zgartirish</button>
           <button type="button" disabled={busy || seconds > 0} onClick={() => void sendCode()}>{seconds > 0 ? `Qayta yuborish (${seconds} s)` : 'Kodni qayta yuborish'}</button>
         </div>}
+        <p className="auth-privacy-note">Xabarlar serverda saqlanadi, uchidan uchigacha shifrlanmagan. <Link href="/privacy">Maxfiylik haqida</Link></p>
       </section>
     </div>
   </main>;

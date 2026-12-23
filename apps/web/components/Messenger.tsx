@@ -7,9 +7,12 @@ import {
   ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, CircleHelp, LogOut,
   Menu, MessageCircleMore, Moon, MoreVertical, Search, SendHorizontal,
   Pencil, Reply, Trash2, Settings, Smile, Sun, UserRound, X,
+  ShieldCheck, UsersRound, Megaphone,
 } from 'lucide-react';
 import Avatar from './Avatar';
-import { api, API_BASE, Conversation, Message, User } from '../lib/api';
+import WinterControl from './WinterControl';
+import Link from 'next/link';
+import { api, API_BASE, Channel, Conversation, Message, User } from '../lib/api';
 import { useTheme } from '../lib/useTheme';
 
 const REACTIONS = ['👍','❤️','😂','🔥','😮','😢'];
@@ -41,6 +44,8 @@ export default function Messenger() {
   const [me, setMe] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [workspaceMode, setWorkspaceMode] = useState<'DIRECT' | 'GROUP' | 'CHANNEL'>('DIRECT');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -50,6 +55,8 @@ export default function Messenger() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const profileDialog = useRef<HTMLDialogElement>(null);
+  const groupDialog = useRef<HTMLDialogElement>(null);
+  const channelDialog = useRef<HTMLDialogElement>(null);
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [searching, setSearching] = useState(false);
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
@@ -74,6 +81,16 @@ export default function Messenger() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuContainer = useRef<HTMLDivElement>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [channelOpen, setChannelOpen] = useState(false);
+  const [groupName, setGroupName] = useState('');
+  const [groupDescription, setGroupDescription] = useState('');
+  const [groupSearch, setGroupSearch] = useState('');
+  const [groupSearchResults, setGroupSearchResults] = useState<User[]>([]);
+  const [groupMembers, setGroupMembers] = useState<User[]>([]);
+  const [channelName, setChannelName] = useState('');
+  const [channelDescription, setChannelDescription] = useState('');
+  const [communityBusy, setCommunityBusy] = useState(false);
   const [profile, setProfile] = useState({ username: '', firstName: '', lastName: '', bio: '' });
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -88,6 +105,7 @@ export default function Messenger() {
   const lastTypingSent = useRef(0);
   const fetchingId = useRef(0);
   const conversationsRequest = useRef(0);
+  const requestedConversation = useRef<string | null>(null);
   const messagesArea = useRef<HTMLDivElement>(null);
   const restoringScroll = useRef<{height:number; top:number} | null>(null);
   const activeConversation = conversations.find(c => c.id === activeId);
@@ -114,6 +132,7 @@ export default function Messenger() {
   useEffect(() => {
     api<{ user: User }>('/api/auth/me').then(({ user }) => {
       setMe(user);
+      requestedConversation.current = new URLSearchParams(window.location.search).get('conversation');
       setProfile({ username: user.username, firstName: user.firstName, lastName: user.lastName, bio: user.bio });
     }).catch(() => router.replace('/login')).finally(() => setLoading(false));
   }, [router]);
@@ -140,6 +159,8 @@ export default function Messenger() {
     if (profileOpen) { setProfileError(''); profileDialog.current?.showModal(); }
     else profileDialog.current?.close();
   }, [profileOpen]);
+  useEffect(() => { if (groupOpen) groupDialog.current?.showModal(); else groupDialog.current?.close(); }, [groupOpen]);
+  useEffect(() => { if (channelOpen) channelDialog.current?.showModal(); else channelDialog.current?.close(); }, [channelOpen]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 4500);
@@ -151,6 +172,19 @@ export default function Messenger() {
     try { const result = await api<Conversation[]>('/api/conversations'); if (requestId === conversationsRequest.current) setConversations(result); }
     catch (error) { setNotice(getError(error)); }
   }, []);
+  const refreshChannels = useCallback(async () => {
+    try { setChannels(await api<Channel[]>('/api/channels?page=1')); }
+    catch (error) { setNotice(getError(error)); }
+  }, []);
+  useEffect(() => { if (workspaceMode === 'CHANNEL' && me) void refreshChannels(); }, [workspaceMode, me, refreshChannels]);
+  useEffect(() => {
+    if (!groupOpen || groupSearch.trim().length < 2) { setGroupSearchResults([]); return; }
+    const controller = new AbortController();
+    const timer = setTimeout(() => api<User[]>(`/api/users/search?q=${encodeURIComponent(groupSearch.trim())}`, { signal: controller.signal })
+      .then(results => { if (!controller.signal.aborted) setGroupSearchResults(results); })
+      .catch(error => { if (!controller.signal.aborted) setNotice(getError(error)); }), 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [groupOpen, groupSearch]);
 
   const markRead = useCallback((items: Message[], userId: string) => {
     const socket = socketRef.current;
@@ -309,13 +343,57 @@ export default function Messenger() {
     if (me) loadMessages(id, me.id);
   }, [loadMessages, me]);
 
-  const createChat = async (userId: string) => {
+  const createGroup = async (event: FormEvent) => {
+    event.preventDefault();
+    if (communityBusy || !groupMembers.length) return;
+    setCommunityBusy(true);
     try {
-      const conversation = await api<{ id: string }>('/api/conversations/direct', { method: 'POST', body: JSON.stringify({ userId }) });
-      await refreshConversations();
-      selectChat(conversation.id);
+      const result = await api<{ id: string }>('/api/groups', { method: 'POST', body: JSON.stringify({ name: groupName, description: groupDescription, userIds: groupMembers.map(user => user.id) }) });
+      setGroupOpen(false); setGroupName(''); setGroupDescription(''); setGroupSearch(''); setGroupMembers([]);
+      setWorkspaceMode('GROUP'); await refreshConversations(); selectChat(result.id);
     } catch (error) { setNotice(getError(error)); }
+    finally { setCommunityBusy(false); }
   };
+
+  const createChannel = async (event: FormEvent) => {
+    event.preventDefault();
+    if (communityBusy) return;
+    setCommunityBusy(true);
+    try {
+      const result = await api<{ id: string }>('/api/channels', { method: 'POST', body: JSON.stringify({ name: channelName, description: channelDescription }) });
+      setChannelOpen(false); setChannelName(''); setChannelDescription('');
+      await refreshConversations(); setWorkspaceMode('CHANNEL'); selectChat(result.id);
+    } catch (error) { setNotice(getError(error)); }
+    finally { setCommunityBusy(false); }
+  };
+
+  const joinChannel = async (channel: Channel) => {
+    setCommunityBusy(true);
+    try {
+      await api(`/api/channels/${channel.id}/join`, { method: 'POST', body: '{}' });
+      await refreshChannels(); await refreshConversations(); selectChat(channel.id);
+    } catch (error) { setNotice(getError(error)); }
+    finally { setCommunityBusy(false); }
+  };
+
+  const leaveCommunity = async (conversation: Conversation) => {
+    if (!window.confirm(`${conversation.name ?? 'Suhbat'}dan chiqasizmi?`)) return;
+    setCommunityBusy(true);
+    try {
+      await api(`/api/conversations/${conversation.id}/leave`, { method: 'POST', body: '{}' });
+      if (activeRef.current === conversation.id) { setActiveId(null); activeRef.current = null; }
+      await refreshConversations(); await refreshChannels();
+    } catch (error) { setNotice(getError(error)); }
+    finally { setCommunityBusy(false); }
+  };
+
+  useEffect(() => {
+    const id = requestedConversation.current;
+    if (!me || !id || !conversations.some(conversation => conversation.id === id)) return;
+    requestedConversation.current = null;
+    selectChat(id);
+    window.history.replaceState(null, '', '/chat');
+  }, [conversations, me, selectChat]);
 
   const changeMessage = async (message: Message, action: 'edit' | 'delete') => {
     const socket = socketRef.current;
@@ -348,6 +426,7 @@ export default function Messenger() {
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     if (!activeId || !me || !text.trim() || actionBusy) return;
+    if (activeConversation?.type === 'CHANNEL' && activeConversation.createdById !== me.id) { setNotice('Kanalga faqat egasi post joylay oladi.'); return; }
     if (editing) { void changeMessage(editing, 'edit'); return; }
     const socket = socketRef.current;
     if (!socket?.connected) { setNotice('Aloqa uzilgan. Ulanishni kuting.'); return; }
@@ -441,6 +520,10 @@ export default function Messenger() {
     unavailable: 'Username’ni tekshirib bo‘lmadi. Saqlashda server qayta tekshiradi.',
   };
   const usernameServerError = profileError.startsWith('Bu username band');
+  const visibleConversations = conversations.filter(conv => conv.type === workspaceMode && (!unreadOnly || conv.unreadCount > 0));
+  const activeTitle = activeConversation?.type === 'DIRECT' || !activeConversation
+    ? nameOf(peer)
+    : activeConversation.name || (activeConversation.type === 'CHANNEL' ? 'Kanal' : 'Guruh');
 
   return <main className={`messenger theme-${theme} ${activeId ? 'has-chat' : ''}`}>
     <aside className="sidebar">
@@ -448,30 +531,43 @@ export default function Messenger() {
         <button ref={menuButton} className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} title="Menyu" aria-label="Menyu" aria-expanded={menuOpen} aria-controls="account-menu"><Menu size={22} /></button>
         <div className="side-logo"><img src="/brand.png" width="34" height="34" alt="" /> Uzbekgram</div>
         <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Mavzuni almashtirish" aria-label="Mavzuni almashtirish">{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
+        <WinterControl />
         {menuOpen && <div ref={menuContainer} id="account-menu" className="dropdown-menu" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false); }}>
           <button onClick={() => { setProfileOpen(true); setMenuOpen(false); }}><UserRound size={17} /> Mening profilim</button>
+          <button onClick={() => { setGroupOpen(true); setMenuOpen(false); }}><UsersRound size={17} /> Guruh yaratish</button>
+          <button onClick={() => { setChannelOpen(true); setMenuOpen(false); }}><Megaphone size={17} /> Kanal yaratish</button>
           <button onClick={() => { setTheme(theme === 'dark' ? 'light' : 'dark'); setMenuOpen(false); }}><Settings size={17} /> Mavzuni o‘zgartirish</button>
+          <Link href="/privacy" onClick={() => setMenuOpen(false)}><ShieldCheck size={17} /> Xabarlar maxfiyligi</Link>
+          {me.email?.toLowerCase() === 'jumayevdev@gmail.com' && <button onClick={() => router.push('/admin')}><ShieldCheck size={17} /> Admin panel</button>}
           <button onClick={() => { setMenuOpen(false); logout(); }}><LogOut size={17} /> Chiqish</button>
         </div>}
       </div>
       <div className="inbox-heading"><div><span className="eyebrow">SIZNING DAVRANGIZ</span><h1>Suhbatlar</h1></div><button className="icon-btn new-chat" aria-label="Yangi suhbat" onClick={() => searchInput.current?.focus()}><Pencil size={20}/></button></div>
       <div className="search-wrap"><Search size={19} /><input ref={searchInput} aria-label="Foydalanuvchilarni qidirish" value={search} onChange={e => setSearch(e.target.value)} placeholder="Username yoki ismni qidiring" />{search && <button aria-label="Qidiruvni tozalash" onClick={() => setSearch('')}><X size={15} /></button>}</div>
-      <div className="section-heading"><span>{search.trim().length >= 2 ? 'Qidiruv natijalari' : 'Xabarlar'}</span><span className="badge-count">{search.trim().length >= 2 ? searchResults.length : conversations.length}</span></div>
-      <div className="inbox-filters" aria-label="Suhbatlar filtri"><button aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>Barchasi</button><button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>O‘qilmagan <span>{conversations.filter(c => c.unreadCount > 0).length}</span></button></div>
+      <div className="workspace-tabs" aria-label="Suhbat turi"><button aria-pressed={workspaceMode === 'DIRECT'} onClick={() => { setWorkspaceMode('DIRECT'); setSearch(''); setUnreadOnly(false); }}>Shaxsiy</button><button aria-pressed={workspaceMode === 'GROUP'} onClick={() => { setWorkspaceMode('GROUP'); setSearch(''); setUnreadOnly(false); }}>Guruhlar</button><button aria-pressed={workspaceMode === 'CHANNEL'} onClick={() => { setWorkspaceMode('CHANNEL'); setSearch(''); setUnreadOnly(false); }}>Kanallar</button></div>
+      <div className="section-heading"><span>{workspaceMode === 'CHANNEL' ? 'Kanallar katalogi' : search.trim().length >= 2 ? 'Qidiruv natijalari' : workspaceMode === 'GROUP' ? 'Guruhlar' : 'Xabarlar'}</span><span className="badge-count">{workspaceMode === 'CHANNEL' ? channels.length : search.trim().length >= 2 ? searchResults.length : visibleConversations.length}</span></div>
+      {workspaceMode !== 'CHANNEL' && <div className="inbox-filters" aria-label="Suhbatlar filtri"><button aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>Barchasi</button><button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>O‘qilmagan <span>{visibleConversations.filter(c => c.unreadCount > 0).length}</span></button></div>}
       <div className="conversation-list">
-        {search.trim().length >= 2 ? <>
+        {workspaceMode === 'CHANNEL' ? <>
+          {!channels.length && <div className="list-note"><Megaphone size={28}/><strong>Kanallarni kashf qiling</strong>Yangi kanal oching yoki keyinroq bu ro‘yxatni yangilang.</div>}
+          {channels.map(channel => <article className="channel-directory-item" key={channel.id}>
+            <div className="community-mark channel-mark"><Megaphone size={19}/></div>
+            <div className="conversation-info"><strong>{channel.name}</strong><span>{channel.description || `@${channel.creator?.username ?? 'egasi'}`}</span><small>{channel.memberCount} kuzatuvchi · {channel.messageCount} post</small></div>
+            {channel.isMember ? <button className="channel-action secondary" onClick={() => selectChat(channel.id)}>Ochish</button> : <button className="channel-action" disabled={communityBusy} onClick={() => void joinChannel(channel)}>Kuzatish</button>}
+          </article>)}
+        </> : search.trim().length >= 2 ? <>
           {searching && <div className="list-note">Qidirilmoqda...</div>}
           {!searching && !searchResults.length && <div className="list-note">Hech kim topilmadi.</div>}
-          {searchResults.map(person => <button className="conversation-item" key={person.id} onClick={() => createChat(person.id)}>
+          {searchResults.map(person => <button className="conversation-item" key={person.id} onClick={() => router.push(`/profile/${encodeURIComponent(person.username)}`)}>
             <Avatar user={person} /><div className="conversation-info"><strong>{nameOf(person)}</strong><span>@{person.username}</span></div><ArrowRight size={18} className="muted" />
           </button>)}
         </> : <>
-          {!conversations.length && !unreadOnly && <div className="list-note"><MessageCircleMore size={28}/><strong>Davrangizni yarating</strong>Do‘stingizni qidiring va birinchi xabarni yuboring.</div>}
-          {unreadOnly && !conversations.some(c => c.unreadCount > 0) && <div className="list-note">Hamma xabar o‘qilgan.<br/>Yangi xabarlar shu yerda ko‘rinadi.</div>}
-          {conversations.filter(conv => !unreadOnly || conv.unreadCount > 0).map(conv => <button className={`conversation-item ${activeId === conv.id ? 'selected' : ''}`} key={conv.id} onClick={() => selectChat(conv.id)}>
-            <Avatar user={conv.peer} online={conv.peer ? !!online[conv.peer.id] : false} />
-            <div className="conversation-info"><div className="conversation-top"><strong>{nameOf(conv.peer)}</strong><time>{conv.lastMessage ? shortDate(conv.lastMessage.createdAt) : ''}</time></div>
-              <div className="conversation-preview"><span>{conv.lastMessage ? `${conv.lastMessage.senderId === me.id ? 'Siz: ' : ''}${conv.lastMessage.deletedAt ? 'Xabar o‘chirildi' : conv.lastMessage.content}` : `@${conv.peer?.username ?? ''}`}</span>
+          {!visibleConversations.length && !unreadOnly && <div className="list-note">{workspaceMode === 'GROUP' ? <UsersRound size={28}/> : <MessageCircleMore size={28}/>}<strong>{workspaceMode === 'GROUP' ? 'Birinchi guruhingizni yarating' : 'Davrangizni yarating'}</strong>{workspaceMode === 'GROUP' ? 'Yaqinlaringizni tanlang va birgalikda suhbat qiling.' : 'Do‘stingizni qidiring va birinchi xabarni yuboring.'}</div>}
+          {unreadOnly && !visibleConversations.some(c => c.unreadCount > 0) && <div className="list-note">Hamma xabar o‘qilgan.<br/>Yangi xabarlar shu yerda ko‘rinadi.</div>}
+          {visibleConversations.map(conv => <button className={`conversation-item ${activeId === conv.id ? 'selected' : ''}`} key={conv.id} onClick={() => selectChat(conv.id)}>
+            {conv.type === 'DIRECT' ? <Avatar user={conv.peer} online={conv.peer ? !!online[conv.peer.id] : false} /> : <div className={`community-mark ${conv.type === 'CHANNEL' ? 'channel-mark' : ''}`}>{conv.type === 'GROUP' ? <UsersRound size={19}/> : <Megaphone size={19}/>}</div>}
+            <div className="conversation-info"><div className="conversation-top"><strong>{conv.type === 'DIRECT' ? nameOf(conv.peer) : conv.name || (conv.type === 'GROUP' ? 'Guruh' : 'Kanal')}</strong><time>{conv.lastMessage ? shortDate(conv.lastMessage.createdAt) : ''}</time></div>
+              <div className="conversation-preview"><span>{conv.lastMessage ? `${conv.type !== 'DIRECT' && conv.lastMessage.senderId !== me.id ? `${conv.lastMessage.sender?.firstName || conv.lastMessage.sender?.username}: ` : conv.lastMessage.senderId === me.id ? 'Siz: ' : ''}${conv.lastMessage.deletedAt ? 'Xabar o‘chirildi' : conv.lastMessage.content}` : conv.type === 'DIRECT' ? `@${conv.peer?.username ?? ''}` : `${conv.memberCount} a’zo`}</span>
                 {conv.unreadCount > 0 && <i className="unread-counter">{conv.unreadCount > 99 ? '99+' : conv.unreadCount}</i>}
               </div>
             </div>
@@ -487,9 +583,9 @@ export default function Messenger() {
       {!activeId ? <div className="empty-chat"><div className="empty-illustration"><MessageCircleMore size={76} strokeWidth={1.25} /></div><h2>Muloqot shu yerdan boshlanadi</h2><p>Yaqinlaringizni ism yoki username orqali toping. Birinchi xabar bilan suhbatni boshlang.</p><button className="button-primary start-conversation" onClick={() => searchInput.current?.focus()}><Pencil size={18}/> Yangi suhbat boshlash</button></div> : <>
         <header className="chat-header">
           <button className="icon-btn mobile-back" aria-label="Chatlar ro‘yxatiga qaytish" onClick={() => { setActiveId(null); activeRef.current = null; }}><ArrowLeft /></button>
-          <Avatar user={peer} size="small" online={peer ? !!online[peer.id] : false} />
-          <div className="chat-contact"><strong>{nameOf(peer)}</strong><span className={typing[activeId] ? 'typing-label' : ''}>{typing[activeId] ? 'yozmoqda...' : peer && online[peer.id] ? 'Tarmoqda' : connected ? `@${peer?.username ?? ''}` : 'Qayta ulanmoqda...'}</span></div>
-          <div className="chat-actions"><span className={`connection-indicator ${connected ? 'connected' : ''}`} title={connected ? 'Ulangan' : 'Aloqa uzilgan'} /> <button className="icon-btn" aria-label="Xabarlarni qidirish" title="Xabarlarni qidirish" aria-expanded={messageSearchOpen} onClick={() => {setMessageSearchOpen(v => !v); setMessageQuery(''); setMessageResults([]);}}><Search size={21}/></button> <button className="icon-btn" aria-label="Suhbat ma’lumotlari" title="Suhbat ma’lumotlari" onClick={() => setNotice(`@${peer?.username ?? ''}`)}><MoreVertical size={21} /></button></div>
+          {activeConversation?.type === 'DIRECT' ? <Avatar user={peer} size="small" online={peer ? !!online[peer.id] : false} /> : <div className={`community-mark chat-community-mark ${activeConversation?.type === 'CHANNEL' ? 'channel-mark' : ''}`}>{activeConversation?.type === 'CHANNEL' ? <Megaphone size={19}/> : <UsersRound size={19}/>}</div>}
+          <div className="chat-contact"><strong>{activeTitle}</strong><span className={typing[activeId] ? 'typing-label' : ''}>{typing[activeId] ? 'yozmoqda...' : activeConversation?.type === 'DIRECT' ? peer && online[peer.id] ? 'Tarmoqda' : connected ? `@${peer?.username ?? ''}` : 'Qayta ulanmoqda...' : activeConversation?.type === 'CHANNEL' ? `${activeConversation.memberCount} kuzatuvchi · ${activeConversation.isOwner ? 'egasi siz' : 'postlarni egasi joylaydi'}` : `${activeConversation?.memberCount ?? 0} a’zo`}</span></div>
+          <div className="chat-actions"><span className={`connection-indicator ${connected ? 'connected' : ''}`} title={connected ? 'Ulangan' : 'Aloqa uzilgan'} /> <button className="icon-btn" aria-label="Xabarlarni qidirish" title="Xabarlarni qidirish" aria-expanded={messageSearchOpen} onClick={() => {setMessageSearchOpen(v => !v); setMessageQuery(''); setMessageResults([]);}}><Search size={21}/></button> {activeConversation && activeConversation.type === 'GROUP' && activeConversation.memberCount > 1 && <button className="channel-leave" onClick={() => void leaveCommunity(activeConversation)} disabled={communityBusy}>Guruhdan chiqish</button>} {activeConversation?.type === 'CHANNEL' && !activeConversation.isOwner && <button className="channel-leave" onClick={() => void leaveCommunity(activeConversation)} disabled={communityBusy}>Kuzatishni to‘xtatish</button>} <button className="icon-btn" aria-label="Suhbat ma’lumotlari va xabar maxfiyligi" title="Suhbat ma’lumotlari va xabar maxfiyligi" onClick={() => setNotice(`Suhbat: ${activeTitle}. Xabarlar serverda saqlanadi va end-to-end shifrlanmagan. Loyiha egasining tarixni ko‘rishi auditga yoziladi.`)}><MoreVertical size={21} /></button></div>
         </header>
         {messageSearchOpen && <section className="message-search-panel" aria-label="Suhbatdagi qidiruv">
           <div className="message-search-field"><Search size={18}/><input autoFocus aria-label="Xabar ichidan qidirish" maxLength={100} value={messageQuery} onChange={e => {setMessageResults([]); setMessageSearchBusy(true); setMessageQuery(e.target.value);}} placeholder="Xabar matnini qidiring"/><button className="icon-btn" aria-label="Xabar qidiruvini yopish" onClick={() => {setMessageSearchOpen(false);setMessageQuery('');setMessageResults([]);}}><X size={18}/></button></div>
@@ -513,6 +609,7 @@ export default function Messenger() {
               return <div key={message.id}>
                 {showDate && <div className="date-divider"><span>{new Intl.DateTimeFormat('uz-UZ', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(message.createdAt))}</span></div>}
                 <div className={`message-row ${mine ? 'outgoing' : 'incoming'}`}><div className={`message-bubble ${mine ? 'bubble-out' : 'bubble-in'}`}>
+                  {activeConversation?.type !== 'DIRECT' && !mine && <span className="message-author">{message.sender?.firstName || message.sender?.username || 'A’zo'}</span>}
                   {message.replyTo && !message.deletedAt && <div className="reply-quote">{message.replyTo.deletedAt ? 'Xabar o‘chirildi' : message.replyTo.content}</div>}
                   <span className={message.deletedAt ? "message-text deleted-message" : "message-text"}>{message.deletedAt ? 'Xabar o‘chirildi' : message.content}</span>
                   {message.attachment && !message.deletedAt && <a className="attachment-download" href={`${API_BASE}/api/messages/${message.id}/media`}>Yuklab olish · {Math.ceil(message.attachment.size / 1024)} KB</a>}
@@ -532,10 +629,10 @@ export default function Messenger() {
         </div>
         {awayFromBottom && <button className="jump-latest" onClick={() => { followBottom.current = true; setAwayFromBottom(false); listEndRef.current?.scrollIntoView({block:'end'}); }}><ChevronDown size={18}/> Oxirgi xabarlar</button>}
         {(replyTo || editing) && <div className="composer-context"><div><strong>{editing ? 'Xabarni tahrirlash' : 'Javob berish'}</strong><span>{(editing ?? replyTo)?.content}</span></div><button className="icon-btn" aria-label="Bekor qilish" onClick={() => {if (editing) setText('');setEditing(null);setReplyTo(null);}}><X size={18}/></button></div>}
-        <form className="message-composer" onSubmit={send}>
-          <textarea ref={composerInput} aria-label="Xabar matni" value={text} onChange={e => typingChanged(e.target.value)} onKeyDown={keyboard} rows={1} placeholder="Xabar yozing…" maxLength={4096} />
-          <button type="submit" className="send-button" title="Yuborish" aria-label="Xabar yuborish" disabled={!text.trim() || !connected || actionBusy}><SendHorizontal size={21} /></button>
-        </form>
+        {activeConversation?.type === 'CHANNEL' && !activeConversation.isOwner ? <div className="channel-readonly">Bu kanalda postlarni faqat kanal egasi joylaydi.</div> : <form className="message-composer" onSubmit={send}>
+          <textarea ref={composerInput} aria-label="Xabar matni" value={text} onChange={e => typingChanged(e.target.value)} onKeyDown={keyboard} rows={1} placeholder={activeConversation?.type === 'CHANNEL' ? 'Kanalga post yozing…' : 'Xabar yozing…'} maxLength={4096} />
+          <button type="submit" className="send-button" title="Yuborish" aria-label={activeConversation?.type === 'CHANNEL' ? 'Kanalga post yuborish' : 'Xabar yuborish'} disabled={!text.trim() || !connected || actionBusy}><SendHorizontal size={21} /></button>
+        </form>}
       </>}
     </section>
 
@@ -551,6 +648,26 @@ export default function Messenger() {
         <label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label><label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label><label>O‘zim haqimda<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label>{profileError && !usernameServerError && <p className="form-error" role="alert">{profileError}</p>}<button className="button-primary" disabled={profileBusy || usernameAvailability === 'checking' || usernameAvailability === 'taken' || usernameAvailability === 'invalid'} type="submit">{profileBusy ? 'Saqlanmoqda...' : usernameAvailability === 'checking' ? 'Username tekshirilmoqda…' : 'O‘zgarishlarni saqlash'}</button></form>
       <div className="profile-notice"><CircleHelp size={15} /> Email: {me.email}</div>
       <button className="logout-row" onClick={logout}><LogOut size={17} /> Akkauntdan chiqish</button>
+    </dialog>
+    <dialog ref={groupDialog} className="profile-modal community-dialog" aria-label="Guruh yaratish" onCancel={() => setGroupOpen(false)} onClose={() => setGroupOpen(false)}>
+      <div className="modal-top"><h2>Yangi guruh</h2><button className="icon-btn" aria-label="Guruh yaratishni yopish" onClick={() => setGroupOpen(false)}><X/></button></div>
+      <form className="profile-fields" onSubmit={createGroup}>
+        <label>Guruh nomi<input required minLength={2} maxLength={80} value={groupName} onChange={event => setGroupName(event.target.value)} placeholder="Masalan, Do‘stlar"/></label>
+        <label>Tavsif<textarea maxLength={300} value={groupDescription} onChange={event => setGroupDescription(event.target.value)} placeholder="Guruh haqida qisqacha"/></label>
+        <label>A’zolarni qidirish<input value={groupSearch} onChange={event => setGroupSearch(event.target.value)} placeholder="Ism yoki username"/></label>
+        <div className="community-selection" aria-label="Tanlangan guruh a’zolari">{groupMembers.map(user => <button type="button" key={user.id} onClick={() => setGroupMembers(current => current.filter(item => item.id !== user.id))}>{nameOf(user)} <X size={14}/></button>)}{!groupMembers.length && <span>Guruhga kamida bitta odam tanlang.</span>}</div>
+        {groupSearchResults.map(user => { const selected = groupMembers.some(item => item.id === user.id); return <button type="button" className={`community-user-result ${selected ? 'selected' : ''}`} key={user.id} onClick={() => setGroupMembers(current => selected ? current.filter(item => item.id !== user.id) : [...current, user])}><Avatar user={user} size="small"/><span>{nameOf(user)} <small>@{user.username}</small></span><span>{selected ? 'Tanlandi' : 'Qo‘shish'}</span></button>; })}
+        <button className="button-primary" type="submit" disabled={communityBusy || !groupName.trim() || !groupMembers.length}>{communityBusy ? 'Yaratilmoqda…' : 'Guruh yaratish'}</button>
+      </form>
+    </dialog>
+    <dialog ref={channelDialog} className="profile-modal community-dialog" aria-label="Kanal yaratish" onCancel={() => setChannelOpen(false)} onClose={() => setChannelOpen(false)}>
+      <div className="modal-top"><h2>Yangi kanal</h2><button className="icon-btn" aria-label="Kanal yaratishni yopish" onClick={() => setChannelOpen(false)}><X/></button></div>
+      <form className="profile-fields" onSubmit={createChannel}>
+        <label>Kanal nomi<input required minLength={2} maxLength={80} value={channelName} onChange={event => setChannelName(event.target.value)} placeholder="Masalan, Mahalla yangiliklari"/></label>
+        <label>Tavsif<textarea maxLength={300} value={channelDescription} onChange={event => setChannelDescription(event.target.value)} placeholder="Kanal mavzusi"/></label>
+        <p className="profile-notice"><Megaphone size={16}/> Kanalni hamma topib kuzatishi mumkin. Postlarni faqat egasi yuboradi.</p>
+        <button className="button-primary" type="submit" disabled={communityBusy || !channelName.trim()}>{communityBusy ? 'Yaratilmoqda…' : 'Kanal yaratish'}</button>
+      </form>
     </dialog>
   </main>;
 }

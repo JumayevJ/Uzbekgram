@@ -21,7 +21,17 @@ const asId = (value: unknown) => {
 @Injectable()
 export class ChatService {
   private readonly profileWrites = new Map<string, { count: number; expires: number }>();
+  private readonly communityWrites = new Map<string, { count: number; expires: number }>();
   constructor(private readonly prisma: PrismaService) {}
+
+  private limitCommunityWrite(userId: string) {
+    const now = Date.now();
+    for (const [key, current] of this.communityWrites) if (current.expires <= now) this.communityWrites.delete(key);
+    const current = this.communityWrites.get(userId) ?? { count: 0, expires: now + 5 * 60_000 };
+    if (current.count >= 20) throw new HttpException('Juda ko‘p urinish. Birozdan keyin qayta urinib ko‘ring.', 429);
+    current.count++;
+    this.communityWrites.set(userId, current);
+  }
 
   async searchUsers(me: string, raw: unknown) {
     const q = String(raw ?? '').trim().slice(0, 50);
@@ -31,17 +41,28 @@ export class ChatService {
         { username: { contains: q, mode: 'insensitive' } },
         { firstName: { contains: q, mode: 'insensitive' } },
         { lastName: { contains: q, mode: 'insensitive' } },
-      ] },
+      ], deletedAt: null },
       select: PUBLIC_PROFILE,
       orderBy: { username: 'asc' }, take: 20,
     });
+  }
+
+  async publicProfile(rawUsername: unknown) {
+    if (typeof rawUsername !== 'string' || rawUsername.length > 24) throw new NotFoundException('Profil topilmadi.');
+    const username = rawUsername.trim().replace(/^@/, '').toLowerCase();
+    const user = await this.prisma.user.findFirst({
+      where: { username, deletedAt: null },
+      select: { id: true, username: true, firstName: true, lastName: true, bio: true, avatarUrl: true, lastSeen: true, createdAt: true },
+    });
+    if (!user) throw new NotFoundException('Profil topilmadi.');
+    return user;
   }
 
   async usernameAvailability(me: string, raw: unknown) {
     if (typeof raw !== 'string') throw new BadRequestException('Username noto‘g‘ri.');
     const username = raw.trim().toLowerCase();
     if (!/^[a-z0-9_]{5,24}$/.test(username)) throw new BadRequestException('Username 5–24 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.');
-    const existing = await this.prisma.user.findUnique({ where: { username }, select: { id: true } });
+    const existing = await this.prisma.user.findFirst({ where: { username, deletedAt: null }, select: { id: true } });
     return { available: !existing || existing.id === me };
   }
 
@@ -91,7 +112,7 @@ export class ChatService {
   }
 
   async requireMember(userId: string, conversationId: string) {
-    const row = await this.prisma.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: asId(conversationId), userId } } });
+    const row = await this.prisma.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: asId(conversationId), userId } }, include: { conversation: true } });
     if (!row) throw new ForbiddenException('Conversation not accessible');
     return row;
   }
@@ -99,7 +120,7 @@ export class ChatService {
   async direct(me: string, otherIdRaw: unknown) {
     const otherId = asId(otherIdRaw);
     if (me === otherId) throw new BadRequestException('Cannot message yourself');
-    const exists = await this.prisma.user.findUnique({ where: { id: otherId }, select: { id: true } });
+    const exists = await this.prisma.user.findFirst({ where: { id: otherId, deletedAt: null }, select: { id: true } });
     if (!exists) throw new NotFoundException('User not found');
     const pairKey = [me, otherId].sort().join(':');
     try {
@@ -116,6 +137,89 @@ export class ChatService {
       if (!conversation) throw error;
       return { id: conversation.id };
     }
+  }
+
+  async createGroup(me: string, input: any) {
+    this.limitCommunityWrite(me);
+    const name = typeof input?.name === 'string' ? input.name.trim() : '';
+    const description = typeof input?.description === 'string' ? input.description.trim() : '';
+    if (name.length < 2 || name.length > 80) throw new BadRequestException('Guruh nomi 2–80 belgidan iborat bo‘lsin.');
+    if (description.length > 300) throw new BadRequestException('Guruh tavsifi 300 belgidan oshmasin.');
+    if (!Array.isArray(input?.userIds) || input.userIds.length < 1 || input.userIds.length > 49) throw new BadRequestException('Guruhga kamida bitta va ko‘pi bilan 49 ta a’zo qo‘shing.');
+    const requested: string[] = Array.from(new Set<string>((input.userIds as unknown[]).map((id: unknown) => asId(id)))).filter(id => id !== me);
+    if (!requested.length) throw new BadRequestException('Guruhda sizdan tashqari kamida bitta a’zo bo‘lsin.');
+    const users = await this.prisma.user.findMany({ where: { id: { in: requested }, deletedAt: null }, select: { id: true } });
+    if (users.length !== requested.length) throw new NotFoundException('Tanlangan foydalanuvchilardan biri topilmadi.');
+    const conversation = await this.prisma.conversation.create({ data: {
+      type: 'GROUP', name, description, createdById: me,
+      members: { create: [{ userId: me, role: 'OWNER' }, ...requested.map(userId => ({ userId, role: 'MEMBER' as const }))] },
+    }, select: { id: true } });
+    return conversation;
+  }
+
+  async createChannel(me: string, input: any) {
+    this.limitCommunityWrite(me);
+    const name = typeof input?.name === 'string' ? input.name.trim() : '';
+    const description = typeof input?.description === 'string' ? input.description.trim() : '';
+    if (name.length < 2 || name.length > 80) throw new BadRequestException('Kanal nomi 2–80 belgidan iborat bo‘lsin.');
+    if (description.length > 300) throw new BadRequestException('Kanal tavsifi 300 belgidan oshmasin.');
+    const channel = await this.prisma.conversation.create({ data: {
+      type: 'CHANNEL', name, description, createdById: me,
+      members: { create: { userId: me, role: 'OWNER' } },
+    }, select: { id: true } });
+    return channel;
+  }
+
+  async listChannels(me: string, rawPage: unknown) {
+    const page = Math.max(1, Math.min(10_000, Number.parseInt(String(rawPage ?? '1'), 10) || 1));
+    const rows = await this.prisma.conversation.findMany({
+      where: { type: 'CHANNEL' },
+      select: {
+        id: true, name: true, description: true, createdById: true, updatedAt: true,
+        creator: { select: { id: true, username: true, firstName: true, lastName: true } },
+        members: { where: { userId: me }, select: { userId: true } },
+        _count: { select: { members: true, messages: true } },
+      },
+      orderBy: { updatedAt: 'desc' }, skip: (page - 1) * 30, take: 30,
+    });
+    return rows.map(row => ({
+      id: row.id, name: row.name ?? 'Kanal', description: row.description, createdById: row.createdById,
+      creator: row.creator, memberCount: row._count.members, messageCount: row._count.messages, isMember: row.members.length > 0,
+    }));
+  }
+
+  async joinChannel(me: string, rawId: unknown) {
+    this.limitCommunityWrite(me);
+    const id = asId(rawId);
+    const channel = await this.prisma.conversation.findFirst({ where: { id, type: 'CHANNEL' }, select: { id: true } });
+    if (!channel) throw new NotFoundException('Kanal topilmadi.');
+    await this.prisma.conversationMember.upsert({
+      where: { conversationId_userId: { conversationId: id, userId: me } },
+      create: { conversationId: id, userId: me, role: 'MEMBER' }, update: {},
+    });
+    return { id };
+  }
+
+  async leaveConversation(me: string, rawId: unknown) {
+    this.limitCommunityWrite(me);
+    const id = asId(rawId);
+    const member = await this.requireMember(me, id);
+    if (member.conversation.type === 'DIRECT') throw new BadRequestException('Shaxsiy suhbatni ro‘yxatdan olib tashlab bo‘lmaydi.');
+    if (member.role === 'OWNER' && member.conversation.type === 'CHANNEL') throw new ForbiddenException('Kanal egasi chiqishdan oldin kanal egaligini o‘tkazishi kerak.');
+    await this.prisma.$transaction(async tx => {
+      if (member.role === 'OWNER') {
+        const nextOwner = await tx.conversationMember.findFirst({
+          where: { conversationId: id, userId: { not: me }, user: { deletedAt: null } },
+          orderBy: { joinedAt: 'asc' }, select: { userId: true },
+        });
+        if (!nextOwner) throw new ForbiddenException('Guruhda faol boshqa a’zo yo‘q. Hozircha guruhdan chiqib bo‘lmaydi.');
+        await tx.conversation.update({ where: { id }, data: { createdById: nextOwner.userId } });
+        await tx.conversationMember.update({ where: { conversationId_userId: { conversationId: id, userId: me } }, data: { role: 'MEMBER' } });
+        await tx.conversationMember.update({ where: { conversationId_userId: { conversationId: id, userId: nextOwner.userId } }, data: { role: 'OWNER' } });
+      }
+      await tx.conversationMember.delete({ where: { conversationId_userId: { conversationId: id, userId: me } } });
+    });
+    return { ok: true };
   }
 
   async listConversations(me: string) {
@@ -136,7 +240,10 @@ export class ChatService {
     for (const receipt of unseen) unread.set(receipt.message.conversationId, (unread.get(receipt.message.conversationId) ?? 0) + 1);
     return conversations.map(c => ({
       id: c.id, updatedAt: c.updatedAt,
-      peer: c.members.find(m => m.userId !== me)?.user ?? null,
+      type: c.type, name: c.name, description: c.description, createdById: c.createdById,
+      memberCount: c.members.length, isOwner: c.createdById === me,
+      members: c.members.map(member => ({ ...member.user, role: member.role })),
+      peer: c.members.find(m => m.userId !== me)?.user ?? c.members.find(m => m.userId === me)?.user ?? null,
       lastMessage: c.messages[0] ?? null,
       unreadCount: unread.get(c.id) ?? 0,
     }));
@@ -198,7 +305,10 @@ export class ChatService {
     const clientId = asId(input?.clientId);
     const content = input?.content;
     if (typeof content !== 'string' || !content.trim() || content.length > 4096) throw new BadRequestException('Message must contain 1–4096 characters');
-    await this.requireMember(me, conversationId);
+    const membership = await this.requireMember(me, conversationId);
+    if (membership.conversation.type === 'CHANNEL' && membership.conversation.createdById !== me) {
+      throw new ForbiddenException('Kanalga faqat uning egasi post joylay oladi.');
+    }
     const key = { conversationId_senderId_clientId: { conversationId, senderId: me, clientId } };
     const already = await this.prisma.message.findUnique({ where: key, include: MESSAGE_INCLUDES });
     if (already) return { message: already, isNew: false, members: [] as string[] };
@@ -275,7 +385,7 @@ export class ChatService {
 
   async peers(me: string) {
     const rows = await this.prisma.conversationMember.findMany({
-      where: { conversation: { members: { some: { userId: me } } }, userId: { not: me } },
+      where: { conversation: { type: 'DIRECT', members: { some: { userId: me } } }, userId: { not: me } },
       select: { userId: true }, distinct: ['userId'],
     });
     return rows.map(row => row.userId);
@@ -287,6 +397,11 @@ export class ChatService {
 export class ChatController {
   constructor(private readonly chats: ChatService) {}
 
+  private validateOrigin(req: AuthorizedRequest) {
+    const origin = req.headers.origin;
+    if (origin && origin !== (process.env.WEB_ORIGIN ?? 'http://localhost:3000')) throw new ForbiddenException('So‘rov manbasini tasdiqlab bo‘lmadi.');
+  }
+
   @Get('users/search')
   search(@Req() req: AuthorizedRequest, @Query('q') q?: string) { return this.chats.searchUsers(req.authUser.id, q); }
 
@@ -295,11 +410,29 @@ export class ChatController {
     return this.chats.usernameAvailability(req.authUser.id, username);
   }
 
+  @Get('users/profile/:username')
+  publicProfile(@Param('username') username: string) { return this.chats.publicProfile(username); }
+
   @Patch('users/me')
   profile(@Req() req: AuthorizedRequest, @Body() body: unknown) { return this.chats.updateProfile(req.authUser.id, body); }
 
   @Post('conversations/direct')
   direct(@Req() req: AuthorizedRequest, @Body() body: any) { return this.chats.direct(req.authUser.id, body?.userId); }
+
+  @Post('groups')
+  group(@Req() req: AuthorizedRequest, @Body() body: unknown) { this.validateOrigin(req); return this.chats.createGroup(req.authUser.id, body); }
+
+  @Post('channels')
+  channel(@Req() req: AuthorizedRequest, @Body() body: unknown) { this.validateOrigin(req); return this.chats.createChannel(req.authUser.id, body); }
+
+  @Get('channels')
+  channels(@Req() req: AuthorizedRequest, @Query('page') page?: string) { return this.chats.listChannels(req.authUser.id, page); }
+
+  @Post('channels/:id/join')
+  joinChannel(@Req() req: AuthorizedRequest, @Param('id') id: string) { this.validateOrigin(req); return this.chats.joinChannel(req.authUser.id, id); }
+
+  @Post('conversations/:id/leave')
+  leave(@Req() req: AuthorizedRequest, @Param('id') id: string) { this.validateOrigin(req); return this.chats.leaveConversation(req.authUser.id, id); }
 
   @Get('conversations')
   list(@Req() req: AuthorizedRequest) { return this.chats.listConversations(req.authUser.id); }
