@@ -1,5 +1,13 @@
 # Uzbekgram web audit
 
+## Real authenticated hosted check — 2026-12-23
+
+Passed on the live Render site using two independent Chromium browser contexts, real Brevo delivery and user-supplied inbox codes. Both OTP requests and verifications returned 201; authenticated `/api/auth/me` calls identified distinct users. No provider, API or socket mocks were used in this run.
+
+UI search, direct conversation creation, two-way real-time delivery without reload, reply linkage, delivered/read receipts, persistence after reload and session persistence passed. WebSocket frame counters confirmed traffic containing the test marker on both clients; only counts were printed. Both viewports (1440/390 px) had no horizontal overflow or JavaScript page errors. Cookies had HttpOnly/Secure/SameSite=Lax attributes. Offline/online toggling created a new WebSocket connection.
+
+The user authorized two labeled test messages and the email alias account; these records remain in the hosted database. Existing records were preserved. No application fix/redeploy was necessary. Final logout could not be verified after the automation runtime lost its handles. This run does not establish physical-device behavior, load capacity or multi-server reliability. No OTP/session values or private account identifiers are included in this report.
+
 ## Web GUI refresh
 
 Six Chromium viewport/theme combinations passed using isolated HTTP fixtures. Web/API production builds and structure tests passed. Native dialog focus/Escape and profile save were exercised.

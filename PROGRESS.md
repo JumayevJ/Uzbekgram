@@ -1,7 +1,13 @@
 # Uzbekgram — closed beta progress
 
-<<<<<<< HEAD
-=======
+## Real hosted email and chat verification — 2026-12-23
+
+- Tested the deployed HTTPS site with two independent headless Chromium sessions on Windows (1440 and 390 px). The user explicitly authorized the primary Gmail address, its `+uzbekgram-test` alias and two production test messages.
+- Both real Brevo email requests returned 201. Gmail connector search did not expose the fresh mail; the user confirmed inbox delivery and supplied the two codes. Both code submissions returned 201 and `/api/auth/me` confirmed two distinct signed-in users. Codes and session values were not saved to repository files.
+- User search and opening a direct conversation passed. Exactly two labeled test messages were sent through the UI: one message and its reply. Both appeared in the other session without reloading; WebSocket frame observation confirmed live traffic. API history confirmed both records, reply linkage, delivered/read receipts and no duplicate test messages.
+- Both sessions and both messages survived page reload. Desktop/mobile chat had no horizontal overflow or page runtime errors. Session cookies were HttpOnly, Secure and SameSite=Lax. Toggling the second context offline/online established another WebSocket connection.
+- No application defect was observed, so no code change or Render redeployment was needed. Removed two stray merge-marker lines from this document. The approved test conversation/messages remain; no reset, deletion or unrelated profile changes were performed. Final logout verification was not completed because the browser automation runtime lost its in-memory handles.
+
 ## Web GUI refresh
 
 - Web-only changes: shared green Uzbekgram branding, readable conversation/message typography, larger controls, unread filter and search entry points. Native Android code and API contracts are unchanged.

@@ -3,5 +3,6 @@
 ## Web next steps
 
 - Completed: web refresh deployed to Render (`daa1e0b`), public mobile/desktop smoke checks and isolated CI passed on 2026-12-23.
-- Next: verify the authenticated hosted email-to-chat flow using an authorized existing account; public smoke tests intentionally do not create production records.
+- Completed (2026-12-23): real hosted email-to-chat flow with two authorized accounts; live two-way delivery, reply/read receipts, persistence and session reload passed. Two explicitly approved test messages remain in the database.
+- Next verification: final logout/revocation check in an authorized browser session; the last run lost automation handles before this check.
 - Extend keyboard/screen-reader checks to conversation menus and message actions.
