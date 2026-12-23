@@ -40,6 +40,12 @@ try {
     await page.getByRole('heading', { name: 'Email orqali kirish', exact: true }).waitFor();
     assert.equal(await page.locator('.auth-story').count(), 1);
     assert(await page.locator('img[src="/brand.png"]').evaluate(image => image.complete && image.naturalWidth > 0));
+    await page.getByRole('button', { name: 'Mavzuni almashtirish' }).click();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    await page.reload({waitUntil:'networkidle'});
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    await page.getByRole('button', { name: 'Mavzuni almashtirish' }).click();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
     const email = page.getByLabel('Email manzili');
     await email.focus();
     await page.keyboard.press('Tab');

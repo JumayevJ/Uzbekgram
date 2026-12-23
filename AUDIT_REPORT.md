@@ -2,7 +2,11 @@
 
 ## Design refinement verification — 2026-12-23
 
-Eight local Chromium viewport/theme configurations and a deterministic Socket.IO protocol fixture passed. The interaction test checks scroll position after an incoming event, multiline composer growth, actual send acknowledgement/reply linkage, menu Escape focus and profile save. TypeScript, API/web builds and three structure tests passed. Initial cold-page test revealed a pre-hydration native submit; disabling email submission until client readiness fixed it. Screenshot work stopped per user direction. Full WCAG certification and physical-device keyboards were not tested. GitHub real-DB CI and deployment are pending.
+Eight local Chromium viewport/theme configurations and a deterministic Socket.IO protocol fixture passed. The interaction test checks scroll position after an incoming event, multiline composer growth, actual send acknowledgement/reply linkage, menu Escape focus and profile save. TypeScript, API/web builds and three structure tests passed. Initial cold-page test revealed a pre-hydration native submit; disabling email submission until client readiness fixed it. Screenshot work stopped per user direction. Full WCAG certification and physical-device keyboards were not tested.
+
+GitHub runs 51430309550 and 51430309687 passed with isolated PostgreSQL, real API/socket/browser tests and container startup. Render deploy `dep-dcm2tj8473hc73bkfe90` for `6e2a84b` became live at 20:29:41 UTC. Real hosted smoke passed at 320/390/1440 px including theme persistence, readiness and unauthorized access rejection. One internal readiness probe received 502 while the new instance's API was still starting, before traffic switched; the subsequent post-live error query was empty. Seven existing migrations were found with none pending. No secrets, schema, Android source or production records changed.
+
+Core semantic text contrast was checked numerically against six surface tokens: minimum 4.65:1 light, 4.93:1 dark. Full assistive-technology behavior and real authenticated production email/chat were not rerun for this refinement.
 
 ## Real authenticated hosted check — 2026-12-23
 

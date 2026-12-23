@@ -6,7 +6,9 @@
 - Three priorities addressed: inconsistent styling/theme coverage; oversized persistent message actions and non-growing composer; incoming messages forcing history readers to the bottom. Actions now use a keyboard/touch disclosure, composer grows to 160 px, and scrolling preserves the reader's position with a jump-to-latest control.
 - Added menu Escape/focus handling, consistent 44 px action targets, clearer connection/empty states and an initial login readiness guard preventing native form submission before hydration.
 - Passed locally: web TypeScript, web/API production builds, three structure checks, eight GUI combinations (320/390/768/1440 px, light/dark) and isolated socket fixture flow (OTP → search → send → reply → profile), including scroll preservation, textarea growth and menu focus. Screenshots disabled at the user's request. Dependencies reused from the identical lockfile's existing local installation after a slow npm download.
-- GitHub integration CI and Render rollout pending; do not treat local fixture tests as production verification.
+- [Main CI](https://github.com/JumayevJ/Uzbekgram/actions/runs/51430309550) and [container CI](https://github.com/JumayevJ/Uzbekgram/actions/runs/51430309687) passed, including real isolated PostgreSQL/API/Socket.IO/browser regression and the new GUI fixtures.
+- [Render deploy](https://dashboard.render.com/web/srv-dck1g9ugekts739lrcc0/deploys/dep-dcm2tj8473hc73bkfe90) is live for `6e2a84b8c4de7a137193ce4f71b7318109dcf29f`. Hosted smoke passed at 320/390/1440 px: login/register, theme toggle and persistence after reload, keyboard focus/short-screen reachability, API readiness, unauthorized API rejection and protected-chat redirect. No screenshots or production data writes. Startup found seven migrations and none pending; no errors in the post-live log query.
+- Core text/muted/accent token contrasts against page/sidebar/surface/field/message backgrounds passed 4.5:1 (minimum light 4.65:1, dark 4.93:1). This is not a complete accessibility certification.
 
 ## Real hosted email and chat verification — 2026-12-23
 
