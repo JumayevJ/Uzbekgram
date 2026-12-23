@@ -8,5 +8,6 @@ Keep Android APK build artifacts traceable to commits. Native IME verification i
 
 ## Web next steps
 
-- Deploy and visually smoke-test the web refresh on Render.
+- Completed: web refresh deployed to Render (`daa1e0b`), public mobile/desktop smoke checks and isolated CI passed on 2026-12-23.
+- Next: verify the authenticated hosted email-to-chat flow using an authorized existing account; public smoke tests intentionally do not create production records.
 - Extend keyboard/screen-reader checks to conversation menus and message actions.
