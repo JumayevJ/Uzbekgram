@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import Avatar from './Avatar';
 import { api, API_BASE, Conversation, Message, User } from '../lib/api';
+import { useTheme } from '../lib/useTheme';
 
 const REACTIONS = ['👍','❤️','😂','🔥','😮','😢'];
 type ReactionEvent = { messageId: string; conversationId: string; userId: string; emoji: string | null };
@@ -64,8 +65,12 @@ export default function Messenger() {
   const [connected, setConnected] = useState(false);
   const [typing, setTyping] = useState<Record<string, boolean>>({});
   const [online, setOnline] = useState<Record<string, boolean>>({});
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [themeReady, setThemeReady] = useState(false);
+  const { theme, setTheme } = useTheme();
+  const [awayFromBottom, setAwayFromBottom] = useState(false);
+  const followBottom = useRef(true);
+  const composerInput = useRef<HTMLTextAreaElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuContainer = useRef<HTMLDivElement>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profile, setProfile] = useState({ firstName: '', lastName: '', bio: '' });
   const [profileBusy, setProfileBusy] = useState(false);
@@ -85,16 +90,29 @@ export default function Messenger() {
   const peer = activeConversation?.peer ?? null;
 
   useEffect(() => {
-    const stored = localStorage.getItem('uzbekgram-theme');
-    if (stored === 'light' || stored === 'dark') setTheme(stored);
-    setThemeReady(true);
     api<{ user: User }>('/api/auth/me').then(({ user }) => {
       setMe(user);
       setProfile({ firstName: user.firstName, lastName: user.lastName, bio: user.bio });
     }).catch(() => router.replace('/login')).finally(() => setLoading(false));
   }, [router]);
 
-  useEffect(() => { if (themeReady) localStorage.setItem('uzbekgram-theme', theme); }, [theme, themeReady]);
+  useEffect(() => {
+    const input = composerInput.current;
+    if (input) { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 160)}px`; }
+  }, [text, activeId]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuContainer.current?.querySelector('button')?.focus();
+    const dismiss = (event: KeyboardEvent | globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') { setMenuOpen(false); menuButton.current?.focus(); }
+    };
+    const outside = (event: PointerEvent) => {
+      if (!menuContainer.current?.contains(event.target as Node) && !menuButton.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('keydown', dismiss);
+    document.addEventListener('pointerdown', outside);
+    return () => { document.removeEventListener('keydown', dismiss); document.removeEventListener('pointerdown', outside); };
+  }, [menuOpen]);
   useEffect(() => { activeRef.current = activeId; }, [activeId]);
   useEffect(() => {
     if (profileOpen) profileDialog.current?.showModal();
@@ -248,7 +266,7 @@ export default function Messenger() {
       const {height, top} = restoringScroll.current;
       messagesArea.current.scrollTop = top + messagesArea.current.scrollHeight - height;
       restoringScroll.current = null;
-    } else listEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+    } else if (followBottom.current) listEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
   }, [messages.length, activeId]);
   useEffect(() => {
     if (!me) return;
@@ -261,6 +279,7 @@ export default function Messenger() {
     if (activeRef.current === id) return;
     if (activeRef.current) socketRef.current?.emit('typing:update', {conversationId: activeRef.current, typing: false});
     if (typingTimer.current) clearTimeout(typingTimer.current);
+    followBottom.current = true; setAwayFromBottom(false);
     setActiveId(id); activeRef.current = id;
     setNextCursor(null);
     setMessageSearchOpen(false); setMessageQuery(''); setMessageResults([]); setReactionPicker(null);
@@ -311,6 +330,7 @@ export default function Messenger() {
     const socket = socketRef.current;
     if (!socket?.connected) { setNotice('Aloqa uzilgan. Ulanishni kuting.'); return; }
     const content = text.trim();
+    followBottom.current = true; setAwayFromBottom(false);
     const clientId = crypto.randomUUID();
     const optimistic: Message = {
       id: clientId, clientId, conversationId: activeId, senderId: me.id,
@@ -385,16 +405,16 @@ export default function Messenger() {
   return <main className={`messenger theme-${theme} ${activeId ? 'has-chat' : ''}`}>
     <aside className="sidebar">
       <div className="sidebar-header">
-        <button className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} title="Menyu" aria-label="Menyu"><Menu size={22} /></button>
+        <button ref={menuButton} className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} title="Menyu" aria-label="Menyu" aria-expanded={menuOpen} aria-controls="account-menu"><Menu size={22} /></button>
         <div className="side-logo"><img src="/brand.png" width="34" height="34" alt="" /> Uzbekgram</div>
         <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Mavzuni almashtirish" aria-label="Mavzuni almashtirish">{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
-        {menuOpen && <div className="dropdown-menu">
+        {menuOpen && <div ref={menuContainer} id="account-menu" className="dropdown-menu" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false); }}>
           <button onClick={() => { setProfileOpen(true); setMenuOpen(false); }}><UserRound size={17} /> Mening profilim</button>
           <button onClick={() => { setTheme(theme === 'dark' ? 'light' : 'dark'); setMenuOpen(false); }}><Settings size={17} /> Mavzuni o‘zgartirish</button>
           <button onClick={() => { setMenuOpen(false); logout(); }}><LogOut size={17} /> Chiqish</button>
         </div>}
       </div>
-      <div className="inbox-heading"><div><h1>Suhbatlar</h1><span>Yaqinlaringiz bilan aloqada</span></div><button className="icon-btn new-chat" aria-label="Yangi suhbat" onClick={() => searchInput.current?.focus()}><Pencil size={20}/></button></div>
+      <div className="inbox-heading"><div><span className="eyebrow">SIZNING DAVRANGIZ</span><h1>Suhbatlar</h1></div><button className="icon-btn new-chat" aria-label="Yangi suhbat" onClick={() => searchInput.current?.focus()}><Pencil size={20}/></button></div>
       <div className="search-wrap"><Search size={19} /><input ref={searchInput} aria-label="Foydalanuvchilarni qidirish" value={search} onChange={e => setSearch(e.target.value)} placeholder="Username yoki ismni qidiring" />{search && <button aria-label="Qidiruvni tozalash" onClick={() => setSearch('')}><X size={15} /></button>}</div>
       <div className="section-heading"><span>{search.trim().length >= 2 ? 'Qidiruv natijalari' : 'Xabarlar'}</span><span className="badge-count">{search.trim().length >= 2 ? searchResults.length : conversations.length}</span></div>
       <div className="inbox-filters" aria-label="Suhbatlar filtri"><button aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>Barchasi</button><button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>O‘qilmagan <span>{conversations.filter(c => c.unreadCount > 0).length}</span></button></div>
@@ -406,7 +426,7 @@ export default function Messenger() {
             <Avatar user={person} /><div className="conversation-info"><strong>{nameOf(person)}</strong><span>@{person.username}</span></div><ArrowRight size={18} className="muted" />
           </button>)}
         </> : <>
-          {!conversations.length && <div className="list-note">Hozircha suhbat yo‘q.<br />Yuqoridan do‘stingizni qidiring.</div>}
+          {!conversations.length && !unreadOnly && <div className="list-note"><MessageCircleMore size={28}/><strong>Davrangizni yarating</strong>Do‘stingizni qidiring va birinchi xabarni yuboring.</div>}
           {unreadOnly && !conversations.some(c => c.unreadCount > 0) && <div className="list-note">Hamma xabar o‘qilgan.<br/>Yangi xabarlar shu yerda ko‘rinadi.</div>}
           {conversations.filter(conv => !unreadOnly || conv.unreadCount > 0).map(conv => <button className={`conversation-item ${activeId === conv.id ? 'selected' : ''}`} key={conv.id} onClick={() => selectChat(conv.id)}>
             <Avatar user={conv.peer} online={conv.peer ? !!online[conv.peer.id] : false} />
@@ -440,11 +460,12 @@ export default function Messenger() {
             </>}
           </div>
         </section>}
-        <div className="messages-area" ref={messagesArea}>
+        {!connected && <div className="connection-banner" role="status">Aloqa tiklanmoqda. Yozayotgan xabaringiz shu yerda saqlanadi.</div>}
+        <div className="messages-area" ref={messagesArea} onScroll={event => { const area = event.currentTarget; const near = area.scrollHeight - area.scrollTop - area.clientHeight < 100; followBottom.current = near; setAwayFromBottom(!near); }}>
           <div className="messages-content">
             {nextCursor && <button className="load-older" onClick={loadOlder} disabled={loadingOlder}><ChevronDown size={15} className="rotate-icon" /> Oldingi xabarlarni yuklash</button>}
             {loadingMessages && <div className="messages-hint">Xabarlar yuklanmoqda...</div>}
-            {!loadingMessages && !messages.length && <div className="first-message"><Smile size={33} /><strong>Yangi suhbat</strong><span>Birinchi xabarni yuboring 👋</span></div>}
+            {!loadingMessages && !messages.length && <div className="first-message"><MessageCircleMore size={33} /><strong>Yangi suhbat</strong><span>Bir salomdan boshlang.</span></div>}
             {messages.map((message, index) => {
               const mine = message.senderId === me.id;
               const date = new Date(message.createdAt).toDateString();
@@ -458,21 +479,21 @@ export default function Messenger() {
                   <div className="bubble-footer">{message.editedAt && !message.deletedAt && <span className="edited-label">tahrirlangan</span>}<time>{dateTime(message.createdAt)}</time>{mine && !message.deletedAt && <MessageStatus message={message} />}</div>
                   {!message.deletedAt && !!message.reactions.length && <div className="reaction-chips">{REACTIONS.filter(e => message.reactions.some(r => r.emoji === e)).map(emoji => <button key={emoji} type="button" aria-label={`Reaksiya ${emoji}`} aria-pressed={message.reactions.some(r => r.emoji === emoji && r.userId === me.id)} disabled={!connected || reactionBusy} onClick={() => reactTo(message, emoji)}>{emoji} {message.reactions.filter(r => r.emoji === emoji).length}</button>)}</div>}
                   {!message.deletedAt && !message.localState && reactionPicker === message.id && <div className="reaction-picker" aria-label="Emoji tanlash">{REACTIONS.map(emoji => <button key={emoji} type="button" aria-label={`Tanlash ${emoji}`} disabled={!connected || reactionBusy} onClick={() => reactTo(message, emoji)}>{emoji}</button>)}</div>}
-                  {!message.deletedAt && !message.localState && <div className="message-tools">
+                  {!message.deletedAt && !message.localState && <details className="message-actions" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}><summary aria-label="Xabar amallari" title="Xabar amallari"><MoreVertical size={16}/></summary><div className="message-tools" onClick={event => { const details = event.currentTarget.closest('details'); if (details) details.open = false; composerInput.current?.focus(); }}>
                     <button type="button" title="Reaksiya qo‘shish" aria-label="Reaksiya qo‘shish" aria-expanded={reactionPicker === message.id} onClick={() => setReactionPicker(current => current === message.id ? null : message.id)}><Smile size={15}/></button>
                     <button type="button" title="Javob berish" aria-label="Javob berish" onClick={() => {setEditing(null); setReplyTo(message);}}><Reply size={15}/></button>
                     {mine && <><button type="button" title="Tahrirlash" aria-label="Tahrirlash" onClick={() => {setReplyTo(null);setEditing(message);setText(message.content);}}><Pencil size={14}/></button><button type="button" title="O‘chirish" aria-label="O‘chirish" onClick={() => changeMessage(message,'delete')} disabled={actionBusy}><Trash2 size={14}/></button></>}
-                  </div>}
+                  </div></details>}
                 </div></div>
               </div>;
             })}
             <div ref={listEndRef} />
           </div>
         </div>
+        {awayFromBottom && <button className="jump-latest" onClick={() => { followBottom.current = true; setAwayFromBottom(false); listEndRef.current?.scrollIntoView({block:'end'}); }}><ChevronDown size={18}/> Oxirgi xabarlar</button>}
         {(replyTo || editing) && <div className="composer-context"><div><strong>{editing ? 'Xabarni tahrirlash' : 'Javob berish'}</strong><span>{(editing ?? replyTo)?.content}</span></div><button className="icon-btn" aria-label="Bekor qilish" onClick={() => {if (editing) setText('');setEditing(null);setReplyTo(null);}}><X size={18}/></button></div>}
         <form className="message-composer" onSubmit={send}>
-          <span className="composer-emoji" aria-hidden="true"><Smile size={22} /></span>
-          <textarea aria-label="Xabar matni" value={text} onChange={e => typingChanged(e.target.value)} onKeyDown={keyboard} rows={1} placeholder="Xabar yozing..." maxLength={4096} />
+          <textarea ref={composerInput} aria-label="Xabar matni" value={text} onChange={e => typingChanged(e.target.value)} onKeyDown={keyboard} rows={1} placeholder="Xabar yozing…" maxLength={4096} />
           <button type="submit" className="send-button" title="Yuborish" aria-label="Xabar yuborish" disabled={!text.trim() || !connected || actionBusy}><SendHorizontal size={21} /></button>
         </form>
       </>}

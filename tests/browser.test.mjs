@@ -33,6 +33,7 @@ test('desktop and mobile: two independent browser users exchange, react, search,
   await a.page.getByRole('button',{name:'Xabar yuborish'}).click();
   await b.page.getByRole('button',{name:/Browser a/}).click();
   await b.page.locator('.message-text').filter({hasText:'Browser hello'}).waitFor();
+  await b.page.locator('.message-bubble').filter({has: b.page.getByRole('button',{name:'Reaksiya qo‘shish',includeHidden:true})}).locator('summary').click();
   await b.page.getByRole('button',{name:'Reaksiya qo‘shish'}).click();
   await b.page.getByRole('button',{name:'Tanlash 👍'}).click();
   await a.page.getByRole('button',{name:'Reaksiya 👍'}).waitFor();
@@ -40,15 +41,18 @@ test('desktop and mobile: two independent browser users exchange, react, search,
   await b.page.getByLabel('Xabar ichidan qidirish').fill('BROWSER HELLO');
   await b.page.locator('.message-search-result').filter({hasText:'Browser hello'}).waitFor();
   await b.page.getByRole('button',{name:'Xabar qidiruvini yopish'}).click();
+  await b.page.locator('.message-bubble').filter({has: b.page.getByRole('button',{name:'Javob berish',includeHidden:true})}).locator('summary').click();
   await b.page.getByRole('button',{name:'Javob berish'}).click();
   await b.page.getByLabel('Xabar matni').fill('Browser reply');
   await b.page.getByRole('button',{name:'Xabar yuborish'}).click();
   await a.page.locator('.message-text').filter({hasText:'Browser reply'}).waitFor();
+  await a.page.locator('.message-bubble').filter({has: a.page.getByRole('button',{name:'Tahrirlash',includeHidden:true})}).locator('summary').click();
   await a.page.getByRole('button',{name:'Tahrirlash'}).click();
   await a.page.getByLabel('Xabar matni').fill('Browser edited');
   await a.page.getByRole('button',{name:'Xabar yuborish'}).click();
   await b.page.locator('.message-text').filter({hasText:'Browser edited'}).waitFor();
   a.page.once('dialog',d=>d.accept());
+  await a.page.locator('.message-bubble').filter({has: a.page.getByRole('button',{name:'O‘chirish',includeHidden:true})}).locator('summary').click();
   await a.page.getByRole('button',{name:'O‘chirish'}).click();
   await b.page.locator('.message-text.deleted-message').waitFor();
   assert.equal(await b.page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), true);

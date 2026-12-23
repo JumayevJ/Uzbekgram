@@ -1,12 +1,14 @@
 'use client';
 
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Inbox, Mail } from 'lucide-react';
+import { ArrowRight, Inbox, Mail, Moon, Sun } from 'lucide-react';
 import { api } from '../lib/api';
+import { useTheme } from '../lib/useTheme';
 
 type Attempt = { attemptId: string; resendAfter: number };
 
 export default function EmailAuthForm() {
+  const { theme, setTheme, ready } = useTheme();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [attempt, setAttempt] = useState<Attempt | null>(null);
@@ -51,6 +53,7 @@ export default function EmailAuthForm() {
   }
 
   return <main className="email-auth">
+    <button className="icon-btn auth-theme" aria-label="Mavzuni almashtirish" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={20}/> : <Moon size={20}/>}</button>
     <div className="email-auth-frame">
       <aside className="email-auth-brand" aria-label="Uzbekgram">
         <div className="email-brand-name"><img src="/brand.png" width="44" height="44" alt="" /><span>Uzbekgram</span></div>
@@ -64,10 +67,10 @@ export default function EmailAuthForm() {
         {attempt ? <p><strong>{email}</strong> manziliga 6 xonali kod yuborildi. Xat ko‘rinmasa, spam papkasini ham tekshiring.</p> : <p>Bitta kod bilan kiring. Bu birinchi tashrifingiz bo‘lsa, hisobingiz avtomatik yaratiladi.</p>}
         <form className="email-auth-form" onSubmit={submit}>
           {attempt ? <label>Kirish kodi<input ref={codeField} className="email-code" aria-describedby="code-help" value={code} onChange={event => { setCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" required /></label>
-            : <label>Email manzili<input value={email} onChange={event => setEmail(event.target.value)} type="email" autoComplete="email" maxLength={254} placeholder="siz@example.com" required /></label>}
+            : <label>Email manzili<input disabled={!ready} value={email} onChange={event => setEmail(event.target.value)} type="email" autoComplete="email" maxLength={254} placeholder="siz@example.com" required /></label>}
           {attempt && <small id="code-help" className="code-help">Emaildagi 6 xonali kodni kiriting yoki nusxalab joylang.</small>}
           {error && <div className="form-error" role="alert">{error}</div>}
-          <button className="email-auth-primary" type="submit" disabled={busy || (attempt !== null && code.length !== 6)}>{busy ? 'Kuting…' : attempt ? 'Tasdiqlash' : 'Kod yuborish'} <ArrowRight size={18} aria-hidden="true" /></button>
+          <button className="email-auth-primary" type="submit" disabled={!ready || busy || (attempt !== null && code.length !== 6)}>{busy ? 'Kuting…' : attempt ? 'Tasdiqlash' : 'Kod yuborish'} <ArrowRight size={18} aria-hidden="true" /></button>
         </form>
         {attempt && <div className="email-auth-actions">
           <button type="button" disabled={busy} onClick={() => { setAttempt(null); setCode(''); setError(''); }}>Emailni o‘zgartirish</button>

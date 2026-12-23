@@ -45,7 +45,7 @@ try {
     await page.keyboard.press('Tab');
     assert(await page.getByRole('button', { name: 'Kod yuborish' }).evaluate(button => button === document.activeElement));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.screenshot({ path: `web-evidence/hosted/login-${width}.png`, fullPage: true });
+    if (process.env.GUI_SCREENSHOTS === '1') await page.screenshot({ path: `web-evidence/hosted/login-${width}.png`, fullPage: true });
     await page.setViewportSize({ width, height: 400 });
     await email.scrollIntoViewIfNeeded();
     await page.getByRole('button', { name: 'Kod yuborish' }).scrollIntoViewIfNeeded();

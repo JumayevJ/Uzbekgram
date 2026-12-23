@@ -67,3 +67,9 @@ jobs:
           curl --fail --silent http://localhost:3000/login > /dev/null || (cat /tmp/uzbekgram-web.log && exit 1)
       - name: Desktop and mobile browser test
         run: UZBEKGRAM_BROWSER_TEST=1 npm run check:browser
+      - name: Responsive GUI and interaction regression
+        env:
+          UZBEKGRAM_WEB_URL: http://localhost:3000
+        run: |
+          node tests/web-gui.mjs
+          node tests/web-interaction.mjs

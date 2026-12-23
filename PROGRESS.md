@@ -1,5 +1,13 @@
 # Uzbekgram — closed beta progress
 
+## Web design refinement — 2026-12-23
+
+- Replaced layered messenger CSS overrides with shared warm-light/forest-dark tokens across login, chat, menus and profile. Theme is applied before paint and storage failures are tolerated. Removed the external font request. Web only; no API, schema or Android changes.
+- Three priorities addressed: inconsistent styling/theme coverage; oversized persistent message actions and non-growing composer; incoming messages forcing history readers to the bottom. Actions now use a keyboard/touch disclosure, composer grows to 160 px, and scrolling preserves the reader's position with a jump-to-latest control.
+- Added menu Escape/focus handling, consistent 44 px action targets, clearer connection/empty states and an initial login readiness guard preventing native form submission before hydration.
+- Passed locally: web TypeScript, web/API production builds, three structure checks, eight GUI combinations (320/390/768/1440 px, light/dark) and isolated socket fixture flow (OTP → search → send → reply → profile), including scroll preservation, textarea growth and menu focus. Screenshots disabled at the user's request. Dependencies reused from the identical lockfile's existing local installation after a slow npm download.
+- GitHub integration CI and Render rollout pending; do not treat local fixture tests as production verification.
+
 ## Real hosted email and chat verification — 2026-12-23
 
 - Tested the deployed HTTPS site with two independent headless Chromium sessions on Windows (1440 and 390 px). The user explicitly authorized the primary Gmail address, its `+uzbekgram-test` alias and two production test messages.

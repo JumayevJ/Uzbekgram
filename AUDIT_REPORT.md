@@ -1,5 +1,9 @@
 # Uzbekgram web audit
 
+## Design refinement verification — 2026-12-23
+
+Eight local Chromium viewport/theme configurations and a deterministic Socket.IO protocol fixture passed. The interaction test checks scroll position after an incoming event, multiline composer growth, actual send acknowledgement/reply linkage, menu Escape focus and profile save. TypeScript, API/web builds and three structure tests passed. Initial cold-page test revealed a pre-hydration native submit; disabling email submission until client readiness fixed it. Screenshot work stopped per user direction. Full WCAG certification and physical-device keyboards were not tested. GitHub real-DB CI and deployment are pending.
+
 ## Real authenticated hosted check — 2026-12-23
 
 Passed on the live Render site using two independent Chromium browser contexts, real Brevo delivery and user-supplied inbox codes. Both OTP requests and verifications returned 201; authenticated `/api/auth/me` calls identified distinct users. No provider, API or socket mocks were used in this run.
