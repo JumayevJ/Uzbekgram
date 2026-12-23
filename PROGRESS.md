@@ -3,7 +3,7 @@
 ## Username editing — 2026-12-24
 
 - Added username editing to the profile form. Usernames accept 3–24 Latin letters, digits or underscores, are stored lowercase and use the existing unique database constraint. A conflict returns HTTP 409 with a clear Uzbek message; simultaneous changes cannot claim the same username. Profile writes have an authenticated per-account in-memory limit.
-- Web and API production builds and the web TypeScript check passed. No database migration or production record changes were needed. End-to-end tests were not recorded as passed for this change.
+- Web and API production builds and the web TypeScript check passed. Render deploy `dep-dcm36vegekts73f78etg` for commit `a1c4400` is live. HTTPS `/api/ready` returned `ok: true` and `/login` returned 200. No database migration or production record changes were needed; no authenticated production profile was edited. End-to-end tests were not recorded as passed for this change.
 - Attachment UI remains unchanged; a separate storage quota decision is needed before enabling additional file types.
 
 ## Web design refinement — 2026-12-23
