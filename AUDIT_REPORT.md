@@ -47,3 +47,5 @@ Six Chromium viewport/theme combinations passed using isolated HTTP fixtures. We
 
 - Pastdagi qor ustidan sichqoncha o‘tganda iz tozalanadi va yangi qor bilan asta to‘ladi. Effekt tugmalarni to‘smaydi, qor o‘chirilganda tinglovchilar va taymerlar tozalanadi.
 - Web production build/TypeScript va lokal Chromium’da tozalash, qayta to‘lish, forma bilan ishlash va qor o‘chirilishi tekshirildi.
+
+- Yangi admin statistika va filtrlar uchun build va Chromium interfeys sinovi o‘tdi. PostgreSQL bilan yangi endpointlar hali tekshirilmagan.

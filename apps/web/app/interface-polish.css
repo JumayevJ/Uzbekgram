@@ -111,3 +111,11 @@
 @media (max-width: 1050px) and (min-width: 761px), (max-width: 400px) {
   .sidebar-header .header-theme { display: none; }
 }
+.admin-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:20px 0; }
+.admin-stat { display:grid; gap:8px; padding:18px; border:1px solid var(--divider); border-radius:16px; background:var(--surface); }
+.admin-stat span,.admin-stats-note { color:var(--muted); font-size:13px; }
+.admin-stat strong { font-size:28px; color:var(--accent); }
+.admin-filter-row { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:16px 0; }
+.admin-filter-row label { display:grid; gap:5px; font-size:13px; color:var(--muted); }
+.admin-filter-row select,.admin-refresh { min-height:42px; padding:8px 12px; border:1px solid var(--divider); border-radius:10px; background:var(--field); color:var(--text); font:inherit; }
+.admin-refresh { display:inline-flex; align-items:center; gap:8px; cursor:pointer; }

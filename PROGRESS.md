@@ -160,3 +160,8 @@
 - Web production build/TypeScript va lokal Chromium’da tozalash, qayta to‘lish, forma bilan ishlash va qor o‘chirilishi tekshirildi.
 
 - Qorni tozalash hududida belkurak kursori qo‘shildi; hududdan chiqilganda va effekt o‘chganda odatiy kursor qaytadi. Web build va Chromium kursor tekshiruvi o‘tdi.
+
+## Admin panel yangilanishi
+
+- Umumiy statistika, hisob holati va saralash filtrlari, amal turi bo‘yicha sahifalangan audit qo‘shildi. Qidiruvdagi eski javoblar bekor qilinadi.
+- API va web build hamda Chromium’da admin interfeysi sinovi o‘tdi. Brauzer sinovi API simulyatsiyasida bajarildi. Haqiqiy PostgreSQL orqali yangi endpointlar tekshirilmagan.

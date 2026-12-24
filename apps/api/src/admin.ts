@@ -64,23 +64,38 @@ export class AdminService {
     });
   }
 
-  async users(actorId: string, rawQuery: unknown, rawPage: unknown) {
+  async overview(actorId: string) {
     this.limit(actorId);
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60_000);
+    const [activeUsers, closedUsers, newUsers, groups, channels, conversations] = await this.prisma.$transaction([
+      this.prisma.user.count({ where: { deletedAt: null } }),
+      this.prisma.user.count({ where: { deletedAt: { not: null } } }),
+      this.prisma.user.count({ where: { deletedAt: null, createdAt: { gte: weekAgo } } }),
+      this.prisma.conversation.count({ where: { type: 'GROUP' } }),
+      this.prisma.conversation.count({ where: { type: 'CHANNEL' } }),
+      this.prisma.conversation.count({ where: { type: 'DIRECT' } }),
+    ]);
+    return { activeUsers, closedUsers, newUsers, groups, channels, conversations, updatedAt: new Date().toISOString() };
+  }
+
+  async users(actorId: string, rawQuery: unknown, rawPage: unknown, status = 'all', sort = 'newest') {
+    this.limit(actorId);
+    if (!['all', 'active', 'closed'].includes(status) || !['newest', 'oldest', 'name'].includes(sort)) throw new BadRequestException('Filtr noto‘g‘ri.');
     const q = typeof rawQuery === 'string' ? rawQuery.trim().slice(0, 80) : '';
     const page = Math.max(1, Math.min(10_000, Number.parseInt(String(rawPage ?? '1'), 10) || 1));
     await this.log(actorId, 'user_list');
     return this.prisma.user.findMany({
-      where: q ? { OR: [
+      where: { ...(status === 'active' ? { deletedAt: null } : status === 'closed' ? { deletedAt: { not: null } } : {}), ...(q ? { OR: [
         { username: { contains: q.replace(/^@/, ''), mode: 'insensitive' } },
         { firstName: { contains: q, mode: 'insensitive' } },
         { lastName: { contains: q, mode: 'insensitive' } },
         { email: { contains: q, mode: 'insensitive' } },
-      ] } : {},
+      ] } : {}) },
       select: {
         id: true, email: true, username: true, firstName: true, lastName: true, createdAt: true, deletedAt: true, lastSeen: true, showActivity: true,
         _count: { select: { memberships: true, messages: true } },
       },
-      orderBy: [{ deletedAt: 'asc' }, { createdAt: 'desc' }], skip: (page - 1) * 40, take: 40,
+      orderBy: sort === 'name' ? [{ firstName: 'asc' }, { id: 'asc' }] : [{ createdAt: sort === 'oldest' ? 'asc' : 'desc' }, { id: 'asc' }], skip: (page - 1) * 12, take: 12,
     });
   }
 
@@ -208,11 +223,14 @@ export class AdminService {
     return { messages: rows.reverse(), nextCursor: rows.length === 50 ? rows[0].id : null };
   }
 
-  async audit(actorId: string) {
+  async audit(actorId: string, rawPage: unknown = 1, action = '') {
     this.limit(actorId);
+    if (action && !/^[a-z_]{1,80}$/.test(action)) throw new BadRequestException('Amal filtri noto‘g‘ri.');
+    const page = Math.max(1, Math.min(10_000, Number.parseInt(String(rawPage), 10) || 1));
     return this.prisma.adminAuditLog.findMany({
+      where: action ? { action } : {},
       select: { id: true, action: true, targetUserId: true, conversationId: true, createdAt: true },
-      orderBy: { createdAt: 'desc' }, take: 100,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * 12, take: 12,
     });
   }
 
@@ -232,11 +250,12 @@ export class AdminController {
   }
 
   @Get('session') open(@Req() req: AuthorizedRequest) { return this.admin.open(req.authUser.id); }
+  @Get('overview') overview(@Req() req: AuthorizedRequest) { return this.admin.overview(req.authUser.id); }
   @Get('privacy-notice') privacyNotice() { return this.admin.privacyNotice(); }
   @Patch('privacy-notice') savePrivacyNotice(@Req() req: AuthorizedRequest, @Body() body: unknown) {
     this.verifyOrigin(req); return this.admin.savePrivacyNotice(req.authUser.id, body);
   }
-  @Get('users') users(@Req() req: AuthorizedRequest, @Query('q') q?: string, @Query('page') page?: string) { return this.admin.users(req.authUser.id, q, page); }
+  @Get('users') users(@Req() req: AuthorizedRequest, @Query('q') q?: string, @Query('page') page?: string, @Query('status') status?: string, @Query('sort') sort?: string) { return this.admin.users(req.authUser.id, q, page, status, sort); }
   @Patch('users/:id') updateUser(@Req() req: AuthorizedRequest, @Param('id') id: string, @Body() body: unknown) {
     this.verifyOrigin(req); return this.admin.updateUser(req.authUser.id, id, body);
   }
@@ -250,7 +269,7 @@ export class AdminController {
   @Get('conversations/:id/messages') messages(@Req() req: AuthorizedRequest, @Param('id') id: string, @Query('before') before?: string) {
     return this.admin.messages(req.authUser.id, id, before);
   }
-  @Get('audit') audit(@Req() req: AuthorizedRequest) { return this.admin.audit(req.authUser.id); }
+  @Get('audit') audit(@Req() req: AuthorizedRequest, @Query('page') page?: string, @Query('action') action?: string) { return this.admin.audit(req.authUser.id, page, action); }
 }
 
 @Controller('api/privacy-notice')
