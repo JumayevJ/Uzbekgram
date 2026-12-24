@@ -18,3 +18,5 @@
 - Completed (2026-12-23): real hosted email-to-chat flow with two authorized accounts; live two-way delivery, reply/read receipts, persistence and session reload passed. Two explicitly approved test messages remain in the database.
 - Next verification: final logout/revocation check in an authorized browser session; the last run lost automation handles before this check.
 - Extend keyboard/screen-reader checks to conversation menus and message actions.
+
+- Qorni sichqoncha bilan tozalash bajarildi. Hisoblash kadrga bir marta cheklangan, SVG segmentlari soni qat’iy. Haqiqiy telefon touch sinovi keyingi tekshiruvda.

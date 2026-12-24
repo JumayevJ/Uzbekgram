@@ -42,3 +42,8 @@ Six Chromium viewport/theme combinations passed using isolated HTTP fixtures. We
 - CI runs 51317964397 and 51317964360 passed against separate disposable PostgreSQL instances, covering API, Socket.IO, authentication, browser regression and the deployed Docker configuration.
 - Startup found seven migrations with none pending. Runtime error-log query after rollout returned no errors. No reset/seed, credential changes or schema changes were made.
 - The hosted checks did not send email, create an account, save a profile or send a real message. Authenticated production email/chat remains outside this verification; those behaviors were exercised in isolated CI or HTTP fixtures. Screenshots contain only the public login page.
+
+## Sichqoncha bilan qorni tozalash
+
+- Pastdagi qor ustidan sichqoncha o‘tganda iz tozalanadi va yangi qor bilan asta to‘ladi. Effekt tugmalarni to‘smaydi, qor o‘chirilganda tinglovchilar va taymerlar tozalanadi.
+- Web production build/TypeScript va lokal Chromium’da tozalash, qayta to‘lish, forma bilan ishlash va qor o‘chirilishi tekshirildi.

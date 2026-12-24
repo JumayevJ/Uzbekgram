@@ -153,3 +153,8 @@
 - Admin panelga ommaviy maxfiylik sahifasi uchun qo‘shimcha matn muharriri qo‘shildi. Asosiy maxfiylik ma’lumoti saqlanadi. Yangi jadval uchun alohida migratsiya yaratildi.
 - API va web production build, web TypeScript va uchta tuzilma testi muvaffaqiyatli o‘tdi. Web build Windows’dagi bog‘langan `node_modules` sabab webpack orqali bajarildi.
 - Chromium’da 320, 390, 768 va 1440 px kengliklarda ikki mavzuda kirish, qidiruv, filtr, profil va javob berish oqimlari sinov ma’lumotlari bilan tekshirildi. Maxfiylik muharririda ko‘rish, saqlash va ommaviy sahifada chiqish ham sinov API bilan tekshirildi. Haqiqiy baza migratsiyasi va Render deploy’i bajarilmadi.
+
+## Sichqoncha bilan qorni tozalash
+
+- Pastdagi qor ustidan sichqoncha o‘tganda iz tozalanadi va yangi qor bilan asta to‘ladi. Effekt tugmalarni to‘smaydi, qor o‘chirilganda tinglovchilar va taymerlar tozalanadi.
+- Web production build/TypeScript va lokal Chromium’da tozalash, qayta to‘lish, forma bilan ishlash va qor o‘chirilishi tekshirildi.
