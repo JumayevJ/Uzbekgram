@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import './refinement.css';
+import './interface-polish.css';
 
 export const metadata: Metadata = {
   title: 'Uzbekgram — Muloqotning yangi dunyosi',

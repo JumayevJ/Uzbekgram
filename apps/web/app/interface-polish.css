@@ -1,0 +1,84 @@
+/* Navigation and workspace */
+.sidebar-header { padding: 18px 16px 10px; }
+.side-logo { min-width: 0; gap: 10px; font-size: 21px; font-weight: 720; }
+.side-logo > span:last-child { color: var(--text); }
+.sidebar-header .dropdown-menu { left: auto; right: 14px; top: 68px; }
+.sidebar-header .icon-btn, .sidebar-header .winter-toggle { border-radius: 14px; }
+.inbox-heading { padding: 18px 22px 20px; }
+.inbox-heading .eyebrow { font-size: 10px; letter-spacing: .13em; }
+.new-chat { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 15px; font-size: 14px; font-weight: 650; }
+.search-wrap { min-height: 50px; margin-inline: 18px; border-color: transparent; }
+.search-wrap:focus-within { border-color: var(--accent); }
+.search-wrap input { font-size: 14px; }
+.search-wrap kbd { flex: 0 0 auto; padding: 4px 6px; border: 1px solid var(--divider); border-radius: 6px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.winter-menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 12px; color: var(--muted); font-size: 13px; }
+.workspace-tabs { margin: 0 18px 10px; padding: 4px; border: 0; border-radius: 16px; }
+.workspace-tabs button { font-size: 13px; border-radius: 12px; }
+.workspace-tabs button[aria-pressed=true] { color: var(--text); }
+.invite-section { margin: 0 18px 10px; }
+.invite-toggle { width: 100%; padding: 0 12px; border: 1px solid var(--divider); border-radius: 13px; font-size: 13px; text-align: left; }
+.invite-toggle[aria-expanded=true] { background: var(--surface); }
+.invite-panel { margin-top: 6px; max-height: 32vh; }
+.invite-card button:first-child { background: var(--solid); color: var(--on-solid); border-color: transparent; }
+.section-heading { padding: 4px 22px 8px; font-size: 11px; letter-spacing: .08em; }
+.inbox-filters { margin: 0 18px 8px; padding: 0; gap: 6px; background: transparent; }
+.inbox-filters button { flex: 0 1 auto; padding: 0 13px; border: 1px solid var(--divider); border-radius: 22px; font-size: 12px; }
+.inbox-filters button[aria-pressed=true] { background: var(--msg-out); color: var(--text); border-color: transparent; box-shadow: none; }
+.conversation-item { margin: 2px 10px; width: calc(100% - 20px); padding: 12px; border-radius: 16px; }
+.conversation-item.selected { background: var(--msg-out); }
+.conversation-info strong { font-size: 15px; }
+.conversation-info span { font-size: 13px; }
+.sidebar-user { width: calc(100% - 24px); min-height: 64px; margin: 10px 12px calc(10px + env(safe-area-inset-bottom)); padding: 10px 12px; border: 1px solid var(--divider); border-radius: 17px; }
+
+/* Conversation header and welcome */
+.contact-link { padding: 5px 8px; border: 0; border-radius: 12px; background: transparent; color: var(--text); text-align: left; }
+.contact-link:hover { background: var(--hover); }
+.chat-contact span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-menu-items button svg { flex: 0 0 auto; }
+.empty-chat { background-image: radial-gradient(ellipse at 50% 43%, color-mix(in srgb,var(--msg-out) 65%,transparent), transparent 46%); }
+.empty-visual { position: relative; display: grid; place-items: center; width: 180px; height: 160px; margin-bottom: 12px; }
+.empty-visual::before, .empty-visual::after { content: ''; position: absolute; border: 1px solid color-mix(in srgb,var(--accent) 18%,transparent); border-radius: 50%; }
+.empty-visual::before { width: 140px; height: 140px; }
+.empty-visual::after { width: 176px; height: 176px; opacity: .55; }
+.empty-visual .empty-illustration { z-index: 1; width: 92px; height: 92px; border-radius: 27px; background: var(--glass); backdrop-filter: blur(18px); }
+.empty-chat h2 { margin: 12px 0 4px; }
+.empty-chat p { margin: 8px 0; }
+.space-preview { max-width: 440px; }
+.space-preview-identity { display: flex; align-items: center; gap: 14px; margin-top: 24px; }
+.space-preview-identity > div:last-child { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.space-preview-identity span, .space-preview p { color: var(--muted); }
+.space-preview .button-primary { width: 100%; }
+
+/* Forms and small screens */
+.email-auth-card { min-width: 0; }
+.email-auth-frame { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.email-auth-brand { position: relative; isolation: isolate; overflow: hidden; }
+.email-auth-brand::after { content: ''; position: absolute; z-index: -1; width: 420px; height: 420px; right: -260px; top: -180px; border: 1px solid #ffffff25; border-radius: 50%; box-shadow: 0 0 0 32px #ffffff08, 0 0 0 64px #ffffff07, 0 0 0 96px #ffffff06; }
+.email-art-mail { background: linear-gradient(145deg, #f0f9f2, #c6e5d1); box-shadow: 0 12px 28px #102c2050; }
+.email-auth-mark { border: 1px solid var(--divider); }
+.email-auth-primary { min-height: 52px; border-radius: 16px; }
+.email-auth-form input { border-radius: 16px; }
+.profile-modal { border-radius: 26px; }
+.profile-modal::backdrop { background: #10251c80; backdrop-filter: blur(3px); }
+.message-composer textarea:focus { border-color: var(--accent); }
+.message-composer:focus-within .send-button:not(:disabled) { box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent); }
+.space-preview p { overflow-wrap: anywhere; line-height: 1.6; }
+.email-auth-form input:focus-visible, .profile-fields input:focus-visible, .profile-fields textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .email-auth-frame { grid-template-columns: minmax(0, 1fr); }
+  .sidebar-header { padding: 12px 14px 6px; }
+  .inbox-heading { padding: 12px 18px 16px; }
+  .search-wrap kbd { display: none; }
+  .sidebar-user { margin-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .chat-header { gap: 4px; }
+  .contact-link { padding-inline: 4px; }
+}
+@media (min-width: 761px) and (max-width: 1050px) {
+  .side-logo { font-size: 19px; }
+}
+@media (max-height: 650px) {
+  .sidebar-header { padding-block: 8px 4px; }
+  .inbox-heading { padding-block: 8px 12px; }
+  .sidebar-user { min-height: 54px; margin-top: 5px; }
+  .invite-panel { max-height: 24vh; }
+}

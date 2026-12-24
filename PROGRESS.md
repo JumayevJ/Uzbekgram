@@ -1,5 +1,11 @@
 # Uzbekgram — closed beta progress
 
+## Web interfeysi va navigatsiya
+
+- Suhbatlar paneli, kirish oynasi, profil oynalari va bo‘sh holatning uslubi yangilandi. Qor tugmasi menyuga ko‘chirildi.
+- Ctrl/⌘+K qidiruvi, suhbat sarlavhasidan profilga o‘tish va ommaviy guruh/kanalga qo‘shilishdan oldin ko‘rib chiqish oynasi qo‘shildi.
+- Production web build va Chromium’da 320/390/768/1440 px, yorug‘ hamda qorong‘i mavzudagi GUI sinovlari o‘tdi. Sinovlar API javoblarini simulyatsiya qildi.
+
 ## Faollik, rozilik va guruh/kanal identifikatorlari
 
 - Oxirgi faollik kirishda, ulanishda, uzilishda va har 60 soniyada saqlanadi. Profil egasi uni boshqalarga ko‘rsatishni tanlaydi. Standart holat yopiq. Admin panelda saqlangan vaqt ko‘rinadi.

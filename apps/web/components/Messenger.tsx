@@ -60,8 +60,10 @@ export default function Messenger() {
   const groupDialog = useRef<HTMLDialogElement>(null);
   const channelDialog = useRef<HTMLDialogElement>(null);
   const spaceDialog = useRef<HTMLDialogElement>(null);
+  const spacePreviewDialog = useRef<HTMLDialogElement>(null);
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [spaceResults, setSpaceResults] = useState<PublicSpace[]>([]);
+  const [spacePreview, setSpacePreview] = useState<PublicSpace | null>(null);
   const [searching, setSearching] = useState(false);
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   const [messageQuery, setMessageQuery] = useState('');
@@ -177,6 +179,29 @@ export default function Messenger() {
   useEffect(() => { if (groupOpen) groupDialog.current?.showModal(); else groupDialog.current?.close(); }, [groupOpen]);
   useEffect(() => { if (channelOpen) channelDialog.current?.showModal(); else channelDialog.current?.close(); }, [channelOpen]);
   useEffect(() => { if (spaceSettings) spaceDialog.current?.showModal(); else spaceDialog.current?.close(); }, [!!spaceSettings]);
+  useEffect(() => { if (spacePreview) spacePreviewDialog.current?.showModal(); else spacePreviewDialog.current?.close(); }, [!!spacePreview]);
+  const focusSearch = useCallback(() => {
+    setWorkspaceMode('DIRECT'); setInvitesOpen(false);
+    if (window.matchMedia('(max-width: 760px)').matches) { setActiveId(null); activeRef.current = null; }
+    requestAnimationFrame(() => searchInput.current?.focus());
+  }, []);
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        event.preventDefault(); focusSearch();
+      }
+      if (event.key === 'Escape') {
+        const menu = document.querySelector<HTMLDetailsElement>('.chat-menu[open]');
+        if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
+      }
+    };
+    const onPointer = (event: PointerEvent) => {
+      const menu = document.querySelector<HTMLDetailsElement>('.chat-menu[open]');
+      if (menu && !menu.contains(event.target as Node)) menu.open = false;
+    };
+    document.addEventListener('keydown', onKey); document.addEventListener('pointerdown', onPointer);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onPointer); };
+  }, [focusSearch]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 4500);
@@ -596,30 +621,31 @@ export default function Messenger() {
   const activeTitle = activeConversation?.type === 'DIRECT' || !activeConversation
     ? nameOf(peer)
     : activeConversation.name || (activeConversation.type === 'CHANNEL' ? 'Kanal' : 'Guruh');
+  const contactInfo = <><strong>{activeTitle}</strong><span className={typing[activeId ?? ''] ? 'typing-label' : ''}>{typing[activeId ?? ''] ? 'yozmoqda...' : activeConversation?.type === 'DIRECT' ? peer && online[peer.id] ? 'Tarmoqda' : !connected ? 'Qayta ulanmoqda...' : peer ? formatLastSeen(lastSeen[peer.id] === null ? null : lastSeen[peer.id] ?? peer.lastSeen) ?? `@${peer.username}` : '' : activeConversation?.type === 'CHANNEL' ? `${activeConversation.memberCount} kuzatuvchi · ${activeConversation.isOwner ? 'egasi siz' : 'postlarni egasi joylaydi'}` : `${activeConversation?.memberCount ?? 0} a’zo`}</span></>;
 
   return <main className={`messenger theme-${theme} ${activeId ? 'has-chat' : ''}`}>
     <aside className="sidebar">
       <div className="sidebar-header">
-        <button ref={menuButton} className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} title="Menyu" aria-label="Menyu" aria-expanded={menuOpen} aria-controls="account-menu"><Menu size={22} /></button>
-        <div className="side-logo"><img src="/brand.png" width="34" height="34" alt="" /> Uzbekgram</div>
+        <div className="side-logo"><img src="/brand.png" width="36" height="36" alt="" /><span>Uzbekgram</span></div>
         <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Mavzuni almashtirish" aria-label="Mavzuni almashtirish">{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
-        <WinterControl />
+        <button ref={menuButton} className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} title="Menyu" aria-label="Menyu" aria-expanded={menuOpen} aria-controls="account-menu"><Menu size={22} /></button>
         {menuOpen && <div ref={menuContainer} id="account-menu" className="dropdown-menu" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false); }}>
           <button onClick={() => { setProfileOpen(true); setMenuOpen(false); }}><UserRound size={17} /> Mening profilim</button>
           <button onClick={() => { setGroupOpen(true); setMenuOpen(false); }}><UsersRound size={17} /> Guruh yaratish</button>
           <button onClick={() => { setChannelOpen(true); setMenuOpen(false); }}><Megaphone size={17} /> Kanal yaratish</button>
           <button onClick={() => { setTheme(theme === 'dark' ? 'light' : 'dark'); setMenuOpen(false); }}><Settings size={17} /> Mavzuni o‘zgartirish</button>
+          <div className="winter-menu-row"><span>Qor effekti</span><WinterControl /></div>
           <Link href="/privacy" onClick={() => setMenuOpen(false)}><ShieldCheck size={17} /> Xabarlar maxfiyligi</Link>
           {me.email?.toLowerCase() === 'jumayevdev@gmail.com' && <button onClick={() => router.push('/admin')}><ShieldCheck size={17} /> Admin panel</button>}
           <button onClick={() => { setMenuOpen(false); logout(); }}><LogOut size={17} /> Chiqish</button>
         </div>}
       </div>
-      <div className="inbox-heading"><div><span className="eyebrow">SIZNING DAVRANGIZ</span><h1>Suhbatlar</h1></div><button className="icon-btn new-chat" aria-label="Yangi suhbat" onClick={() => searchInput.current?.focus()}><Pencil size={20}/></button></div>
-      <div className="search-wrap"><Search size={19} /><input ref={searchInput} aria-label="Foydalanuvchilarni qidirish" value={search} onChange={e => setSearch(e.target.value)} placeholder="Username yoki ismni qidiring" />{search && <button aria-label="Qidiruvni tozalash" onClick={() => setSearch('')}><X size={15} /></button>}</div>
+      <div className="inbox-heading"><div><span className="eyebrow">XABARLAR</span><h1>Suhbatlar</h1></div><button className="new-chat" aria-label="Yangi suhbat" onClick={focusSearch}><Pencil size={17}/> <span>Yangi</span></button></div>
+      <div className="search-wrap"><Search size={19} /><input ref={searchInput} aria-label="Foydalanuvchilarni qidirish" aria-keyshortcuts="Control+k Meta+k" value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setSearch(''); }} placeholder="Ism yoki username qidiring" />{search ? <button aria-label="Qidiruvni tozalash" onClick={() => setSearch('')}><X size={15} /></button> : <kbd aria-hidden="true">Ctrl K</kbd>}</div>
       <div className="workspace-tabs" aria-label="Suhbat turi"><button aria-pressed={workspaceMode === 'DIRECT'} onClick={() => { setWorkspaceMode('DIRECT'); setSearch(''); setUnreadOnly(false); }}>Shaxsiy</button><button aria-pressed={workspaceMode === 'GROUP'} onClick={() => { setWorkspaceMode('GROUP'); setSearch(''); setUnreadOnly(false); }}>Guruhlar</button><button aria-pressed={workspaceMode === 'CHANNEL'} onClick={() => { setWorkspaceMode('CHANNEL'); setSearch(''); setUnreadOnly(false); }}>Kanallar</button></div>
       <div className="invite-section">
         <button className="invite-toggle" aria-expanded={invitesOpen} onClick={() => { setInvitesOpen(!invitesOpen); setInvitePage(1); }}><UsersRound size={17}/> Guruh va kanal takliflari {invites.length > 0 && <span>{invites.length}{invites.length === 12 ? '+' : ''}</span>}</button>
-        {invitesOpen && <div className="invite-panel">
+        {invitesOpen && <div className="invite-panel" role="region" aria-label="Guruh va kanal takliflari">
           {!invites.length && <p>Hozircha guruh takliflari yo‘q.</p>}
           {invites.map(invite => <article className="invite-card" key={invite.id}>
             <strong>{invite.conversation.name || 'Guruh'}</strong>
@@ -646,7 +672,7 @@ export default function Messenger() {
           {searchResults.map(person => <button className="conversation-item" key={person.id} onClick={() => router.push(`/profile/${encodeURIComponent(person.username)}`)}>
             <Avatar user={person} /><div className="conversation-info"><strong>{nameOf(person)}</strong><span>@{person.username}</span></div><ArrowRight size={18} className="muted" />
           </button>)}
-          {spaceResults.map(space => <button className="conversation-item" key={space.id} disabled={communityBusy} onClick={() => void joinPublicSpace(space)}>
+          {spaceResults.map(space => <button className="conversation-item" key={space.id} disabled={communityBusy} onClick={() => setSpacePreview(space)}>
             <div className="community-mark">{space.type === 'GROUP' ? <UsersRound size={19}/> : <Megaphone size={19}/>}</div>
             <div className="conversation-info"><strong>{space.name}</strong><span>@{space.username} · {space.type === 'GROUP' ? 'Guruh' : 'Kanal'}</span></div>
             <ArrowRight size={18} className="muted" />
@@ -670,11 +696,11 @@ export default function Messenger() {
     </aside>
 
     <section className="conversation-panel">
-      {!activeId ? <div className="empty-chat"><div className="empty-illustration"><MessageCircleMore size={76} strokeWidth={1.25} /></div><h2>Muloqot shu yerdan boshlanadi</h2><p>Yaqinlaringizni ism yoki username orqali toping. Birinchi xabar bilan suhbatni boshlang.</p><button className="button-primary start-conversation" onClick={() => searchInput.current?.focus()}><Pencil size={18}/> Yangi suhbat boshlash</button></div> : <>
+      {!activeId ? <div className="empty-chat"><div className="empty-visual" aria-hidden="true"><div className="empty-illustration"><MessageCircleMore size={48} strokeWidth={1.6} /></div></div><span className="eyebrow">UZBEKGRAM</span><h2>Muloqot shu yerdan boshlanadi</h2><p>Yaqinlaringizni ism yoki username orqali toping. Birinchi xabar bilan suhbatni boshlang.</p><button className="button-primary start-conversation" onClick={focusSearch}><Pencil size={18}/> Yangi suhbat boshlash</button></div> : <>
         <header className="chat-header">
           <button className="icon-btn mobile-back" aria-label="Chatlar ro‘yxatiga qaytish" onClick={() => { setActiveId(null); activeRef.current = null; }}><ArrowLeft /></button>
           {activeConversation?.type === 'DIRECT' ? <Avatar user={peer} size="small" online={peer ? !!online[peer.id] : false} /> : <div className={`community-mark chat-community-mark ${activeConversation?.type === 'CHANNEL' ? 'channel-mark' : ''}`}>{activeConversation?.type === 'CHANNEL' ? <Megaphone size={19}/> : <UsersRound size={19}/>}</div>}
-          <div className="chat-contact"><strong>{activeTitle}</strong><span className={typing[activeId] ? 'typing-label' : ''}>{typing[activeId] ? 'yozmoqda...' : activeConversation?.type === 'DIRECT' ? peer && online[peer.id] ? 'Tarmoqda' : !connected ? 'Qayta ulanmoqda...' : peer ? formatLastSeen(lastSeen[peer.id] === null ? null : lastSeen[peer.id] ?? peer.lastSeen) ?? `@${peer.username}` : '' : activeConversation?.type === 'CHANNEL' ? `${activeConversation.memberCount} kuzatuvchi · ${activeConversation.isOwner ? 'egasi siz' : 'postlarni egasi joylaydi'}` : `${activeConversation?.memberCount ?? 0} a’zo`}</span></div>
+          {activeConversation?.type === 'DIRECT' && peer ? <button className="chat-contact contact-link" aria-label={`${nameOf(peer)} profilini ochish`} onClick={() => router.push(`/profile/${encodeURIComponent(peer.username)}`)}>{contactInfo}</button> : <div className="chat-contact">{contactInfo}</div>}
           <div className="chat-actions">
             <button className="icon-btn" aria-label="Xabarlarni qidirish" title="Xabarlarni qidirish" aria-expanded={messageSearchOpen} onClick={() => {setMessageSearchOpen(v => !v); setMessageQuery(''); setMessageResults([]);}}><Search size={21}/></button>
             <details className="chat-menu">
@@ -792,6 +818,14 @@ export default function Messenger() {
         <p className="profile-notice">{spaceSettings.isPublic ? 'Username orqali topish va ixtiyoriy qo‘shilish mumkin.' : 'Faqat a’zolar ko‘radi. Qo‘shilish uchun taklif kerak.'}</p>
         <button className="button-primary" type="submit" disabled={communityBusy}>Saqlash</button>
       </form>}
+    </dialog>
+    <dialog ref={spacePreviewDialog} className="profile-modal space-preview" aria-label="Guruh yoki kanal haqida" onCancel={() => setSpacePreview(null)} onClose={() => setSpacePreview(null)}>
+      <div className="modal-top"><h2>{spacePreview?.type === 'CHANNEL' ? 'Kanal haqida' : 'Guruh haqida'}</h2><button className="icon-btn" aria-label="Yopish" onClick={() => setSpacePreview(null)}><X/></button></div>
+      {spacePreview && <>
+        <div className="space-preview-identity"><div className="community-mark">{spacePreview.type === 'CHANNEL' ? <Megaphone size={23}/> : <UsersRound size={23}/>}</div><div><strong>{spacePreview.name}</strong><span>@{spacePreview.username}</span></div></div>
+        <p>{spacePreview.description || 'Tavsif qo‘shilmagan.'}</p>
+        <button className="button-primary" disabled={communityBusy} onClick={() => { const space = spacePreview; setSpacePreview(null); void joinPublicSpace(space); }}>Qo‘shilish</button>
+      </>}
     </dialog>
   </main>;
 }
