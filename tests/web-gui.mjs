@@ -37,16 +37,31 @@ try {for(const width of (process.env.GUI_WIDTH ? [Number(process.env.GUI_WIDTH)]
  if(process.env.GUI_SCREENSHOTS==='1')await page.screenshot({path:`web-evidence/login-${width}-${theme}.png`});
  await page.goto(base+'/chat',{waitUntil:'domcontentloaded',timeout:60000});await page.getByRole('heading',{name:'Suhbatlar',exact:true}).waitFor();
  assert(await page.locator('.messenger').evaluate((e,t)=>e.classList.contains('theme-'+t),theme));
+ if(width===390&&theme==='light'){
+  await page.getByLabel('Menyu').click();assert.equal(await page.locator('.snow-layer').count(),0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Qor yog‘ishini yoqish'}).click();
+  assert.equal(await page.locator('.snow-layer').count(),1);assert.equal(await page.locator('.snow-bank').count(),1);
+  await page.getByLabel('Menyu').click();await page.keyboard.press('Escape');assert.equal(await page.locator('.snow-layer').count(),1);
+  await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Qor yog‘ishini o‘chirish'}).click();
+  assert.equal(await page.locator('.snow-layer').count(),0);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('uzbekgram-winter-snow')),'off');
+ }
  await page.getByRole('button',{name:/O‘qilmagan/}).click();assert.equal(await page.locator('.conversation-item').count(),1);
  await page.getByRole('button',{name:'Barchasi',exact:true}).click();assert.equal(await page.locator('.conversation-item').count(),2);
  await page.getByRole('button',{name:'Yangi suhbat',exact:true}).click();assert(await page.getByLabel('Foydalanuvchilarni qidirish').evaluate(e=>e===document.activeElement));
  await page.getByLabel('Foydalanuvchilarni qidirish').fill('aziza');await page.locator('.conversation-item').filter({hasText:'@aziza'}).waitFor();await page.getByLabel('Qidiruvni tozalash').click();
  if(width===390&&theme==='light'){
+  await page.getByRole('button',{name:'Kanallar',exact:true}).click();
+  await page.getByLabel('Foydalanuvchilarni qidirish').fill('aziza');
+  await page.locator('.conversation-item').filter({hasText:'@aziza'}).waitFor();
+  await page.getByLabel('Qidiruvni tozalash').click();
+  await page.getByRole('button',{name:'Shaxsiy',exact:true}).click();
   await page.getByLabel('Foydalanuvchilarni qidirish').fill('group_test');await page.getByRole('button',{name:/Sinov ochiq guruhi/}).click();
   const preview=page.getByRole('dialog',{name:'Guruh yoki kanal haqida'});await preview.waitFor();await preview.getByText('Sinov tavsifi').waitFor();
   await preview.getByRole('button',{name:'Yopish'}).click();await page.getByLabel('Qidiruvni tozalash').click();
  }
- if(width===1440){await page.keyboard.press('Control+k');assert(await page.getByLabel('Foydalanuvchilarni qidirish').evaluate(e=>e===document.activeElement));}
+ if(width===1440){await page.keyboard.press('Control+k');await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Foydalanuvchilarni qidirish');}
  if(process.env.GUI_SCREENSHOTS==='1')await page.screenshot({path:`web-evidence/inbox-${width}-${theme}.png`});
  await page.getByRole('button',{name:'Mening profilim',exact:true}).click();await page.getByRole('dialog').waitFor();await page.getByLabel('Ism',{exact:true}).fill('Yangilangan');await page.getByLabel(/Onlayn holatim va oxirgi faolligimni/).check();await page.getByRole('button',{name:'O‘zgarishlarni saqlash'}).click();await page.getByRole('status').filter({hasText:'Profil saqlandi'}).waitFor();assert.equal(user.firstName,'Yangilangan');assert.equal(user.showActivity,true);
  await page.getByRole('button',{name:'Mening profilim',exact:true}).click();await page.setViewportSize({width,height:400});await page.getByRole('button',{name:'O‘zgarishlarni saqlash'}).scrollIntoViewIfNeeded();if(process.env.GUI_SCREENSHOTS==='1')await page.screenshot({path:`web-evidence/profile-${width}-${theme}.png`});await page.keyboard.press('Escape');assert.equal(await page.getByRole('dialog').count(),0);await page.setViewportSize({width,height:width===1440?900:844});

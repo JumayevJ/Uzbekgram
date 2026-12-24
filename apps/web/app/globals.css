@@ -88,8 +88,11 @@ button,input,textarea { font:inherit; } button { cursor:pointer; } a { color:inh
 .winter-toggle { width:44px; height:44px; flex:0 0 44px; display:grid; place-items:center; border:1px solid var(--divider); border-radius:13px; background:var(--surface); color:var(--accent); }
 .winter-toggle[aria-pressed=true] { background:var(--solid); color:var(--on-solid); }
 .snow-layer { position:fixed; z-index:24; inset:0; overflow:hidden; pointer-events:none; }
-.snow-layer i { position:absolute; top:-12px; width:5px; height:5px; border-radius:50%; background:#f8ffff; box-shadow:0 0 7px #b9e7fa; animation:snow-fall linear infinite; }
-@keyframes snow-fall { to { transform:translate3d(32px,110vh,0); } }
+.snow-layer i { position:absolute; top:-12px; width:5px; height:5px; border-radius:50%; background:#f8ffff; box-shadow:0 0 6px #8bc7df; animation:snow-fall var(--fall-duration) var(--fall-delay) linear infinite; }
+@keyframes snow-fall { from { transform:translate3d(0,0,0) scale(var(--flake-scale)); } to { transform:translate3d(32px,calc(100dvh - 8px),0) scale(var(--flake-scale)); } }
+.snow-bank { position:absolute; bottom:0; left:0; width:100%; height:30px; transform-origin:bottom; animation:snow-bank-cycle 90s linear infinite; filter:drop-shadow(0 -2px 3px #78a9bf55); }
+@keyframes snow-bank-cycle { 0% { transform:scaleY(.08); opacity:.8; } 55%,72% { transform:scaleY(1); opacity:.95; } 98% { transform:scaleY(.08); opacity:.8; } 100% { transform:scaleY(.08); opacity:.8; } }
+@media(max-width:760px) { .snow-bank { height:20px; } }
 .auth-winter { position:fixed; z-index:30; right:78px; top:20px; }
 .profile-winter,.admin-winter { position:fixed; z-index:30; top:18px; right:20px; }
 
@@ -236,4 +239,4 @@ button,input,textarea { font:inherit; } button { cursor:pointer; } a { color:inh
 .community-user-result>span:last-child { color:var(--accent); font-size:10px; font-weight:700; }
 .community-user-result.selected { border-color:var(--accent); background:var(--surface); }
 @media(max-width:700px) { .profile-page { padding-top:18px; }.profile-public-card { margin-top:12px; }.profile-public-top { align-items:flex-start; }.admin-shell { padding:18px 12px 40px; }.admin-header { align-items:flex-start; flex-wrap:wrap; padding-right:42px; }.admin-header>.admin-back { width:100%; }.admin-title h1 { font-size:20px; }.admin-secure { display:none; }.admin-tabs button { padding-inline:10px; font-size:11px; }.admin-tabs svg { display:none; }.admin-section-heading { align-items:flex-start; flex-direction:column; }.admin-search { width:100%; }.admin-message header { flex-direction:column; gap:3px; }.admin-audit-event { align-items:flex-start; padding:10px 0; }.admin-audit-event time { max-width:110px; text-align:right; }.admin-winter { top:16px; right:12px; }.profile-winter { top:16px; right:12px; } }
-@media(prefers-reduced-motion:reduce) { .snow-layer i { animation:none!important; } }
+@media(prefers-reduced-motion:reduce) { .snow-layer i { display:none!important; } .snow-bank { animation:none!important; } }

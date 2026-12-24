@@ -82,3 +82,32 @@
   .sidebar-user { min-height: 54px; margin-top: 5px; }
   .invite-panel { max-height: 24vh; }
 }
+
+/* Conversation surface and message controls */
+.messages-area {
+  background-color: var(--page);
+  background-image:
+    radial-gradient(ellipse at 85% 0%, color-mix(in srgb, var(--msg-out) 58%, transparent), transparent 56%),
+    radial-gradient(circle, color-mix(in srgb, var(--accent) 13%, transparent) 1px, transparent 1.5px);
+  background-size: auto, 24px 24px;
+}
+.chat-header { box-shadow: 0 1px 0 color-mix(in srgb, var(--divider) 65%, transparent); }
+.date-divider span { background: var(--glass); backdrop-filter: blur(12px); border-color: transparent; }
+.message-bubble { box-shadow: 0 2px 5px color-mix(in srgb, var(--text) 7%, transparent); }
+.message-composer { gap: 10px; }
+.message-composer textarea { border-radius: 18px; }
+.send-button { border-radius: 17px; }
+.retry-message {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 4px 10px;
+  margin-top: 6px; border: 1px solid var(--danger); border-radius: 10px;
+  background: transparent; color: var(--danger); font-size: 13px; font-weight: 650;
+}
+.retry-message:disabled { opacity: .6; }
+.conversation-item.selected { box-shadow: inset 3px 0 0 var(--accent); }
+.conversation-item:focus-visible, .retry-message:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+@media (max-width: 1050px) and (min-width: 761px), (max-width: 400px) {
+  .sidebar-header .header-theme { display: none; }
+}

@@ -13,6 +13,7 @@ try {
   const message = (id, content, senderId='peer') => ({ id, clientId:id, content, senderId, conversationId:'chat1', createdAt:'2026-12-23T10:00:00Z', reactions:[], receipts:[], deletedAt:null, editedAt:null });
   let messages = Array.from({length:60},(_,i)=>message('m'+i, `Avvalgi xabar ${i}. Suhbat tarixidagi matn.`));
   let socket;
+  const sendAttempts = [];
   await page.routeWebSocket('**/socket.io/**', ws => {
     socket = ws;
     ws.send('0'+JSON.stringify({sid:'fixture',upgrades:[],pingInterval:120000,pingTimeout:120000}));
@@ -23,6 +24,11 @@ try {
       if (!event) return;
       const [name, body] = JSON.parse(event[2]);
       if (name === 'message:send') {
+        sendAttempts.push(body.clientId);
+        if (body.content === 'Qayta urinish sinovi' && sendAttempts.filter(id => id === body.clientId).length === 1) {
+          if (event[1]) ws.send('43/chat,'+event[1]+JSON.stringify([{ok:false,error:'Sinov xatosi'}]));
+          return;
+        }
         const sent = {...message('sent-'+messages.length,body.content,'me'),clientId:body.clientId,replyToId:body.replyToId};
         messages.push(sent);
         ws.send('42/chat,'+JSON.stringify(['message:new',sent]));
@@ -36,8 +42,9 @@ try {
     if(path==='/api/auth/email/start') json={attemptId:'fixture',resendAfter:60};
     if(path==='/api/auth/email/verify'||path==='/api/auth/me') json={user};
     if(path==='/api/users/search') json=[peer];
+    if(path==='/api/users/profile/aziza') json={...peer,createdAt:'2026-01-01T00:00:00Z'};
     if(path==='/api/conversations/direct') json={id:'chat1'};
-    if(path==='/api/conversations') json=[{id:'chat1',peer,unreadCount:1,lastMessage:messages.at(-1)}];
+    if(path==='/api/conversations') json=[{id:'chat1',type:'DIRECT',peer,unreadCount:1,lastMessage:messages.at(-1)}];
     if(path.includes('/messages')) json={messages:[...messages],nextCursor:null};
     if(path==='/api/users/me'){user={...user,...route.request().postDataJSON()};json=user;}
     await route.fulfill({json});
@@ -50,6 +57,7 @@ try {
   await page.waitForURL('**/chat');
   await page.getByLabel('Foydalanuvchilarni qidirish').fill('aziza');
   await page.locator('.conversation-item').filter({hasText:'@aziza'}).click();
+  await page.getByRole('button',{name:'Xabar yozish'}).click();
   await page.locator('.message-text').last().waitFor();
   const input = page.getByLabel('Xabar matni');
   const initialHeight = (await input.boundingBox()).height;
@@ -78,6 +86,15 @@ try {
   await page.getByRole('button',{name:'Xabar yuborish',exact:true}).click();
   await page.locator('.message-text').filter({hasText:'Javob sinovi'}).waitFor();
   assert.equal(messages.at(-1).replyToId,incoming.id);
+  await input.fill('Qayta urinish sinovi');
+  await page.getByRole('button',{name:'Xabar yuborish',exact:true}).click();
+  await page.getByRole('button',{name:'Qayta yuborish'}).click();
+  await page.locator('.message-text').filter({hasText:'Qayta urinish sinovi'}).waitFor();
+  assert.equal(sendAttempts.at(-1),sendAttempts.at(-2),'Retry must reuse the idempotency key');
+  await input.fill('Saqlanadigan qoralama');
+  await page.getByRole('button',{name:'Chatlar ro‘yxatiga qaytish'}).click();
+  await page.locator('.conversation-item').filter({hasText:'Aziza'}).click();
+  assert.equal(await input.inputValue(),'Saqlanadigan qoralama');
   await page.getByRole('button',{name:'Chatlar ro‘yxatiga qaytish'}).click();
   await page.getByRole('button',{name:'Menyu',exact:true}).click();
   await page.keyboard.press('Escape');

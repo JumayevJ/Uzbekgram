@@ -125,6 +125,17 @@ export default function Messenger() {
   const requestedConversation = useRef<string | null>(null);
   const messagesArea = useRef<HTMLDivElement>(null);
   const restoringScroll = useRef<{height:number; top:number} | null>(null);
+  const drafts = useRef(new Map<string, { text: string; replyTo: Message | null }>());
+  const stashDraft = useCallback(() => {
+    const id = activeRef.current;
+    if (!id) return;
+    if (!editing && (text.trim() || replyTo)) drafts.current.set(id, { text, replyTo });
+    else drafts.current.delete(id);
+  }, [text, replyTo, editing]);
+  const closeChat = useCallback(() => {
+    stashDraft(); setActiveId(null); activeRef.current = null;
+    setText(''); setReplyTo(null); setEditing(null);
+  }, [stashDraft]);
   const activeConversation = conversations.find(c => c.id === activeId);
   const peer = activeConversation?.peer ?? null;
   const usernameCandidate = profile.username.trim().toLowerCase();
@@ -182,9 +193,9 @@ export default function Messenger() {
   useEffect(() => { if (spacePreview) spacePreviewDialog.current?.showModal(); else spacePreviewDialog.current?.close(); }, [!!spacePreview]);
   const focusSearch = useCallback(() => {
     setWorkspaceMode('DIRECT'); setInvitesOpen(false);
-    if (window.matchMedia('(max-width: 760px)').matches) { setActiveId(null); activeRef.current = null; }
+    if (window.matchMedia('(max-width: 760px)').matches) closeChat();
     requestAnimationFrame(() => searchInput.current?.focus());
-  }, []);
+  }, [closeChat]);
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
@@ -357,9 +368,9 @@ export default function Messenger() {
 
   useEffect(() => {
     if (search.trim().length < 2) { setSearchResults([]); setSpaceResults([]); setSearching(false); return; }
+    setSearchResults([]); setSpaceResults([]); setSearching(true);
     const ctrl = new AbortController();
     const timeout = setTimeout(() => {
-      setSearching(true);
       api<User[]>(`/api/users/search?q=${encodeURIComponent(search.trim())}`, { signal: ctrl.signal })
         .then(results => { if (!ctrl.signal.aborted) setSearchResults(results); })
         .catch(error => { if (!ctrl.signal.aborted) setNotice(getError(error)); })
@@ -402,15 +413,17 @@ export default function Messenger() {
 
   const selectChat = useCallback((id: string) => {
     if (activeRef.current === id) return;
+    stashDraft();
     if (activeRef.current) socketRef.current?.emit('typing:update', {conversationId: activeRef.current, typing: false});
     if (typingTimer.current) clearTimeout(typingTimer.current);
     followBottom.current = true; setAwayFromBottom(false);
     setActiveId(id); activeRef.current = id;
     setNextCursor(null);
     setMessageSearchOpen(false); setMessageQuery(''); setMessageResults([]); setReactionPicker(null);
-    setSearch(''); setText(''); setMessages([]); setReplyTo(null); setEditing(null); setActionBusy(false);
+    const draft = drafts.current.get(id);
+    setSearch(''); setText(draft?.text ?? ''); setMessages([]); setReplyTo(draft?.replyTo ?? null); setEditing(null); setActionBusy(false);
     if (me) loadMessages(id, me.id);
-  }, [loadMessages, me]);
+  }, [loadMessages, me, stashDraft]);
 
   const createGroup = async (event: FormEvent) => {
     event.preventDefault();
@@ -520,6 +533,24 @@ export default function Messenger() {
     finally { setReactionBusy(false); }
   };
 
+  const transmit = (message: Message) => {
+    const socket = socketRef.current;
+    if (!socket?.connected || !me) { setNotice('Aloqa uzilgan. Ulanishni kuting.'); return; }
+    setMessages(previous => previous.map(m => m.clientId === message.clientId && m.senderId === me.id ? { ...m, localState: 'sending' } : m));
+    socket.timeout(10000).emit('message:send', { conversationId: message.conversationId, clientId: message.clientId, content: message.content, replyToId: message.replyToId },
+      (error: Error | null, result?: SendAck) => {
+        if (activeRef.current !== message.conversationId) return;
+        if (error || !result?.ok || !result.message) {
+          setMessages(previous => previous.map(m => m.clientId === message.clientId && m.localState === 'sending' ? { ...m, localState: 'failed' } : m));
+          setNotice(result?.error ?? 'Xabar yuborilmadi. Qayta urinib ko‘ring.');
+          return;
+        }
+        const persisted = result.message;
+        setMessages(previous => previous.map(m => m.clientId === message.clientId && m.senderId === me.id ? persisted : m));
+        refreshConversations();
+      });
+  };
+
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     if (!activeId || !me || !text.trim() || actionBusy) return;
@@ -536,18 +567,7 @@ export default function Messenger() {
     };
     setText(''); setReplyTo(null); setMessages(previous => [...previous, optimistic]);
     socket.emit('typing:update', { conversationId: activeId, typing: false });
-    socket.timeout(10000).emit('message:send', { conversationId: activeId, clientId, content, replyToId: optimistic.replyToId },
-      (error: Error | null, result?: SendAck) => {
-        if (activeRef.current !== activeId) return;
-        if (error || !result?.ok || !result.message) {
-          setMessages(previous => previous.map(m => m.clientId === clientId && m.localState === 'sending' ? { ...m, localState: 'failed' } : m));
-          setNotice(result?.error ?? 'Xabar yuborilmadi. Matnni qayta yuboring.');
-          return;
-        }
-        const persisted = result.message;
-        setMessages(previous => previous.map(m => m.clientId === clientId && m.senderId === me.id ? persisted : m));
-        refreshConversations();
-      });
+    transmit(optimistic);
   };
 
   const typingChanged = (value: string) => {
@@ -564,6 +584,7 @@ export default function Messenger() {
   };
 
   const keyboard = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (window.matchMedia('(pointer: coarse)').matches) return;
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); }
   };
 
@@ -627,14 +648,14 @@ export default function Messenger() {
     <aside className="sidebar">
       <div className="sidebar-header">
         <div className="side-logo"><img src="/brand.png" width="36" height="36" alt="" /><span>Uzbekgram</span></div>
-        <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Mavzuni almashtirish" aria-label="Mavzuni almashtirish">{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
+        <WinterControl />
+        <button className="icon-btn header-theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Mavzuni almashtirish" aria-label="Mavzuni almashtirish">{theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>
         <button ref={menuButton} className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} title="Menyu" aria-label="Menyu" aria-expanded={menuOpen} aria-controls="account-menu"><Menu size={22} /></button>
         {menuOpen && <div ref={menuContainer} id="account-menu" className="dropdown-menu" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false); }}>
           <button onClick={() => { setProfileOpen(true); setMenuOpen(false); }}><UserRound size={17} /> Mening profilim</button>
           <button onClick={() => { setGroupOpen(true); setMenuOpen(false); }}><UsersRound size={17} /> Guruh yaratish</button>
           <button onClick={() => { setChannelOpen(true); setMenuOpen(false); }}><Megaphone size={17} /> Kanal yaratish</button>
           <button onClick={() => { setTheme(theme === 'dark' ? 'light' : 'dark'); setMenuOpen(false); }}><Settings size={17} /> Mavzuni o‘zgartirish</button>
-          <div className="winter-menu-row"><span>Qor effekti</span><WinterControl /></div>
           <Link href="/privacy" onClick={() => setMenuOpen(false)}><ShieldCheck size={17} /> Xabarlar maxfiyligi</Link>
           {me.email?.toLowerCase() === 'jumayevdev@gmail.com' && <button onClick={() => router.push('/admin')}><ShieldCheck size={17} /> Admin panel</button>}
           <button onClick={() => { setMenuOpen(false); logout(); }}><LogOut size={17} /> Chiqish</button>
@@ -656,10 +677,10 @@ export default function Messenger() {
           <div className="invite-pages"><button disabled={invitePage === 1} onClick={() => setInvitePage(p => p - 1)}>Oldingi</button><span>{invitePage}</span><button disabled={invites.length < 12} onClick={() => setInvitePage(p => p + 1)}>Keyingi</button></div>
         </div>}
       </div>
-      <div className="section-heading"><span>{workspaceMode === 'CHANNEL' ? 'Kanallar katalogi' : search.trim().length >= 2 ? 'Qidiruv natijalari' : workspaceMode === 'GROUP' ? 'Guruhlar' : 'Xabarlar'}</span><span className="badge-count">{workspaceMode === 'CHANNEL' ? channels.length : search.trim().length >= 2 ? searchResults.length : visibleConversations.length}</span></div>
-      {workspaceMode !== 'CHANNEL' && <div className="inbox-filters" aria-label="Suhbatlar filtri"><button aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>Barchasi</button><button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>O‘qilmagan <span>{visibleConversations.filter(c => c.unreadCount > 0).length}</span></button></div>}
+      <div className="section-heading"><span>{search.trim().length >= 2 ? 'Qidiruv natijalari' : workspaceMode === 'CHANNEL' ? 'Kanallar katalogi' : workspaceMode === 'GROUP' ? 'Guruhlar' : 'Xabarlar'}</span><span className="badge-count">{search.trim().length >= 2 ? searchResults.length + spaceResults.length : workspaceMode === 'CHANNEL' ? channels.length : visibleConversations.length}</span></div>
+      {workspaceMode !== 'CHANNEL' && search.trim().length < 2 && <div className="inbox-filters" aria-label="Suhbatlar filtri"><button aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>Barchasi</button><button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>O‘qilmagan <span>{visibleConversations.filter(c => c.unreadCount > 0).length}</span></button></div>}
       <div className="conversation-list">
-        {workspaceMode === 'CHANNEL' ? <>
+        {workspaceMode === 'CHANNEL' && search.trim().length < 2 ? <>
           {!channels.length && <div className="list-note"><Megaphone size={28}/><strong>Kanallarni kashf qiling</strong>Yangi kanal oching yoki keyinroq bu ro‘yxatni yangilang.</div>}
           {channels.map(channel => <article className="channel-directory-item" key={channel.id}>
             <div className="community-mark channel-mark"><Megaphone size={19}/></div>
@@ -698,7 +719,7 @@ export default function Messenger() {
     <section className="conversation-panel">
       {!activeId ? <div className="empty-chat"><div className="empty-visual" aria-hidden="true"><div className="empty-illustration"><MessageCircleMore size={48} strokeWidth={1.6} /></div></div><span className="eyebrow">UZBEKGRAM</span><h2>Muloqot shu yerdan boshlanadi</h2><p>Yaqinlaringizni ism yoki username orqali toping. Birinchi xabar bilan suhbatni boshlang.</p><button className="button-primary start-conversation" onClick={focusSearch}><Pencil size={18}/> Yangi suhbat boshlash</button></div> : <>
         <header className="chat-header">
-          <button className="icon-btn mobile-back" aria-label="Chatlar ro‘yxatiga qaytish" onClick={() => { setActiveId(null); activeRef.current = null; }}><ArrowLeft /></button>
+          <button className="icon-btn mobile-back" aria-label="Chatlar ro‘yxatiga qaytish" onClick={closeChat}><ArrowLeft /></button>
           {activeConversation?.type === 'DIRECT' ? <Avatar user={peer} size="small" online={peer ? !!online[peer.id] : false} /> : <div className={`community-mark chat-community-mark ${activeConversation?.type === 'CHANNEL' ? 'channel-mark' : ''}`}>{activeConversation?.type === 'CHANNEL' ? <Megaphone size={19}/> : <UsersRound size={19}/>}</div>}
           {activeConversation?.type === 'DIRECT' && peer ? <button className="chat-contact contact-link" aria-label={`${nameOf(peer)} profilini ochish`} onClick={() => router.push(`/profile/${encodeURIComponent(peer.username)}`)}>{contactInfo}</button> : <div className="chat-contact">{contactInfo}</div>}
           <div className="chat-actions">
@@ -744,6 +765,7 @@ export default function Messenger() {
                   <span className={message.deletedAt ? "message-text deleted-message" : "message-text"}>{message.deletedAt ? 'Xabar o‘chirildi' : message.content}</span>
                   {message.attachment && !message.deletedAt && <a className="attachment-download" href={`${API_BASE}/api/messages/${message.id}/media`}>Yuklab olish · {Math.ceil(message.attachment.size / 1024)} KB</a>}
                   <div className="bubble-footer">{message.editedAt && !message.deletedAt && <span className="edited-label">tahrirlangan</span>}<time>{dateTime(message.createdAt)}</time>{mine && !message.deletedAt && <MessageStatus message={message} />}</div>
+                  {message.localState === 'failed' && <button type="button" className="retry-message" disabled={!connected} onClick={() => transmit(message)}>Qayta yuborish</button>}
                   {!message.deletedAt && !!message.reactions.length && <div className="reaction-chips">{REACTIONS.filter(e => message.reactions.some(r => r.emoji === e)).map(emoji => <button key={emoji} type="button" aria-label={`Reaksiya ${emoji}`} aria-pressed={message.reactions.some(r => r.emoji === emoji && r.userId === me.id)} disabled={!connected || reactionBusy} onClick={() => reactTo(message, emoji)}>{emoji} {message.reactions.filter(r => r.emoji === emoji).length}</button>)}</div>}
                   {!message.deletedAt && !message.localState && reactionPicker === message.id && <div className="reaction-picker" aria-label="Emoji tanlash">{REACTIONS.map(emoji => <button key={emoji} type="button" aria-label={`Tanlash ${emoji}`} disabled={!connected || reactionBusy} onClick={() => reactTo(message, emoji)}>{emoji}</button>)}</div>}
                   {!message.deletedAt && !message.localState && <details className="message-actions" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}><summary aria-label="Xabar amallari" title="Xabar amallari"><MoreVertical size={16}/></summary><div className="message-tools" onClick={event => { const details = event.currentTarget.closest('details'); if (details) details.open = false; composerInput.current?.focus(); }}>

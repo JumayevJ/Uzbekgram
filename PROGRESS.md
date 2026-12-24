@@ -51,6 +51,15 @@
 
 ## Web GUI refresh
 
+### Suhbat qulayligi va xatolar — 2026-12-24
+
+- Web’da yuborish xatosidan keyin ayni xabar identifikatori bilan qayta urinish qo‘shildi. Suhbatlar orasida qoralama va javob konteksti saqlanadi. Telefon klaviaturasidagi Enter yangi qator kiritadi.
+- Kanal bo‘limida ham odam va ochiq guruhlarni qidirish ishlaydi. Qidiruv boshlanishida eski natijalar tozalanadi.
+- Suhbat foni, tanlangan suhbat, sana belgilari va yuborish tugmasi yangilandi. Harakatni kamaytirish tizim sozlamasi hisobga olinadi.
+- Qor boshqaruvi umumiy holatga o‘tkazildi. Menyu qor holatini o‘zgartirmaydi. Qor tugmasi suhbatlar sarlavhasida ko‘rinadi, tanlov brauzerda saqlanadi. Yoqilganda pastda qor asta yig‘ilib, keyin eriydi; o‘chirilganda qatlam olib tashlanadi.
+- Chromium’da menyuni ochish/yopish, qor tugmasi, sahifani yangilash va o‘chirish holatlari tekshirildi. Qor animatsiyasining to‘liq 90 soniyalik sikli vizual tekshirilmadi.
+- Web TypeScript va production build, 3 ta structure testi, sakkizta Chromium o‘lcham/mavzu sinovi hamda lokal Socket.IO protokol simulyatsiyasi o‘tdi. Qayta yuborish identifikatori va qoralama qayta ochilishi tekshirildi. Sinovlar HTTP va socket fixture’larida bajarildi; production bazaga yozilmadi.
+
 - Web-only changes: shared green Uzbekgram branding, readable conversation/message typography, larger controls, unread filter and search entry points. Native Android code and API contracts are unchanged.
 - Profile uses a native modal dialog with keyboard focus containment, Escape dismissal and scrolling on short screens. Fixed saved light theme being overwritten during initial rendering.
 - Passed: web TypeScript/production build, API production build, 3 structure tests, and six Chromium GUI configurations (320, 390, 1440 px; light/dark). Scenarios: invalid email code, unread filtering, people search, profile save, short-screen dialog/Escape, reply context, offline-send protection and no horizontal overflow/runtime errors.
