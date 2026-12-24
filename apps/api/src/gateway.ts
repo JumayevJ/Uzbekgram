@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Namespace, Socket } from 'socket.io';
 import { AuthService } from './auth';
@@ -9,13 +9,22 @@ import { PrismaService } from './prisma';
 const origin = process.env.WEB_ORIGIN ?? 'http://localhost:3000';
 
 @WebSocketGateway({ namespace: '/chat', cors: { origin, credentials: true } })
-export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
+export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
   @WebSocketServer() server!: Namespace;
   private readonly logger = new Logger(ChatGateway.name);
   private readonly clients = new Map<string, Set<string>>();
+  private activityTimer?: ReturnType<typeof setInterval>;
+  private activityWritePending = false;
   constructor(private readonly auth: AuthService, private readonly chats: ChatService, private readonly prisma: PrismaService, private readonly push: PushService) {}
 
   afterInit(namespace: Namespace) {
+    // Persist observed activity periodically even if the process stops without a disconnect.
+    this.activityTimer = setInterval(() => {
+      if (this.activityWritePending || !this.clients.size) return;
+      this.activityWritePending = true;
+      void this.touchActivity([...this.clients.keys()], new Date()).finally(() => { this.activityWritePending = false; });
+    }, 60_000);
+    this.activityTimer.unref();
     // Socket.IO middleware completes before the client sees "connect".
     namespace.use(async (socket, next) => {
       try {
@@ -34,6 +43,21 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     this.auth.sessionEvents.on('revoked', (tokenHash: string) => {
       namespace.in(`session:${tokenHash}`).disconnectSockets(true);
     });
+    this.chats.activityPrivacyEvents.on('changed', (userId: string, visible: boolean) => {
+      void this.publishPrivacyChange(userId, visible);
+    });
+  }
+
+  onModuleDestroy() { if (this.activityTimer) clearInterval(this.activityTimer); }
+
+  private async touchActivity(userIds: string[], at: Date) {
+    if (!userIds.length) return;
+    try {
+      await this.prisma.user.updateMany({
+        where: { id: { in: userIds }, deletedAt: null, OR: [{ lastSeen: null }, { lastSeen: { lt: at } }] },
+        data: { lastSeen: at },
+      });
+    } catch { this.logger.warn('Could not persist user activity'); }
   }
 
   async handleConnection(socket: Socket) {
@@ -50,9 +74,13 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       if (!ids) { ids = new Set(); this.clients.set(userId, ids); }
       const first = ids.size === 0;
       ids.add(socket.id);
+      const now = new Date();
+      if (first) void this.touchActivity([userId], now);
       const peers = await this.chats.peers(userId);
-      socket.emit('presence:snapshot', Object.fromEntries(peers.map(id => [id, this.clients.has(id)])));
-      if (first) await this.publishPresence(userId, true);
+      const visible = peers.length ? await this.prisma.user.findMany({ where: { id: { in: peers }, showActivity: true, deletedAt: null }, select: { id: true } }) : [];
+      const allowed = new Set(visible.map(user => user.id));
+      socket.emit('presence:snapshot', Object.fromEntries(peers.map(id => [id, allowed.has(id) && this.clients.has(id)])));
+      if (first) await this.publishPresence(userId, true, now);
     } catch {
       this.logger.warn('WebSocket connection denied');
       socket.disconnect(true);
@@ -68,14 +96,32 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     ids.delete(socket.id);
     if (!ids.size) {
       this.clients.delete(userId);
-      await this.prisma.user.update({ where: { id: userId }, data: { lastSeen: new Date() } }).catch(() => undefined);
-      await this.publishPresence(userId, false);
+      const now = new Date();
+      await this.touchActivity([userId], now);
+      await this.publishPresence(userId, false, now);
     }
   }
 
-  private async publishPresence(userId: string, online: boolean) {
-    const peers = await this.chats.peers(userId);
-    for (const peerId of peers) this.server.to(`user:${peerId}`).emit('presence:update', { userId, online });
+  private async publishPresence(userId: string, online: boolean, lastSeen: Date) {
+    try {
+      const user = await this.prisma.user.findFirst({ where: { id: userId, deletedAt: null, showActivity: true }, select: { id: true } });
+      if (!user) return;
+      const peers = await this.chats.peers(userId);
+      // A reconnect may have happened while the database query was in flight.
+      if (this.clients.has(userId) !== online) return;
+      for (const peerId of peers) this.server.to(`user:${peerId}`).emit('presence:update', { userId, online, lastSeen: lastSeen.toISOString() });
+    } catch { this.logger.warn('Could not publish user presence'); }
+  }
+
+  private async publishPrivacyChange(userId: string, visible: boolean) {
+    try {
+      const user = await this.prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { showActivity: true, lastSeen: true } });
+      if (!user || user.showActivity !== visible) return;
+      const peers = await this.chats.peers(userId);
+      for (const peerId of peers) this.server.to(`user:${peerId}`).emit('presence:update', {
+        userId, online: visible && this.clients.has(userId), lastSeen: visible ? user.lastSeen?.toISOString() ?? null : null,
+      });
+    } catch { this.logger.warn('Could not publish activity privacy change'); }
   }
 
   private userId(socket: Socket): string {

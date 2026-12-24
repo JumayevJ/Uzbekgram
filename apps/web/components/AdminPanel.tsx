@@ -7,7 +7,7 @@ import WinterControl from './WinterControl';
 import PrivacyEditor from './PrivacyEditor';
 import { api } from '../lib/api';
 
-type AdminUser = { id: string; email: string; username: string; firstName: string; lastName: string; createdAt: string; deletedAt: string | null; _count: { memberships: number; messages: number } };
+type AdminUser = { id: string; email: string; username: string; firstName: string; lastName: string; createdAt: string; deletedAt: string | null; lastSeen: string | null; showActivity: boolean; _count: { memberships: number; messages: number } };
 type AdminConversation = { id: string; type: 'DIRECT' | 'GROUP' | 'CHANNEL'; name: string | null; updatedAt: string; members: { user: { id: string; username: string; firstName: string; lastName: string; deletedAt: string | null } }[]; messages: { createdAt: string }[]; _count: { messages: number } };
 type AdminMessage = { id: string; content: string; createdAt: string; deletedAt: string | null; sender: { id: string; username: string; firstName: string; lastName: string; avatarUrl: string | null }; attachment: { mime: string; size: number } | null; replyTo: { id: string; content: string; deletedAt: string | null } | null };
 type AuditEvent = { id: string; action: string; targetUserId: string | null; conversationId: string | null; createdAt: string };
@@ -83,18 +83,8 @@ export default function AdminPanel() {
     if (!editing || busy) return;
     setBusy(true);
     try {
-      let transferNotice = '';
-      try {
-        await api(`/api/admin/users/${editing.id}`, { method: 'PATCH', body: JSON.stringify(form) });
-      } catch (error) {
-        const isOwner = editing.email.toLowerCase() === 'jumayevdev@gmail.com';
-        if (!isOwner || !(error instanceof Error) || !error.message.toLowerCase().includes('username band')) throw error;
-        if (!window.confirm(`@${form.username} band. Uni sizga berish uchun hozirgi egasining username’i avtomatik almashtiriladi. Davom etilsinmi?`)) throw new Error('Username o‘zgartirilmadi.');
-        const claimed = await api<{ username: string; reassignedUsername: string | null }>('/api/admin/username/claim', { method: 'POST', body: JSON.stringify({ username: form.username }) });
-        await api(`/api/admin/users/${editing.id}`, { method: 'PATCH', body: JSON.stringify(form) });
-        if (claimed.reassignedUsername) transferNotice = `Username sizga o‘tdi. Oldingi egasiga @${claimed.reassignedUsername} berildi.`;
-      }
-      setEditing(null); setNotice(transferNotice || 'Profil yangilandi.'); await loadUsers();
+      await api(`/api/admin/users/${editing.id}`, { method: 'PATCH', body: JSON.stringify(form) });
+      setEditing(null); setNotice('Profil yangilandi.'); await loadUsers();
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Profil saqlanmadi.'); }
     finally { setBusy(false); }
   }
@@ -126,7 +116,7 @@ export default function AdminPanel() {
       {tab === 'users' && <>
         <div className="admin-section-heading"><div><h2>Foydalanuvchilar</h2><p>Ism, username yoki email bo‘yicha qidiring.</p></div><div className="admin-search"><Search size={17}/><input aria-label="Foydalanuvchilarni qidirish" value={userQuery} onChange={event => { setUserQuery(event.target.value); setUserPage(1); }} placeholder="Qidirish" /></div></div>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Profil</th><th>Email</th><th>Faollik</th><th>Yozishmalar</th><th>Amallar</th></tr></thead><tbody>{users.map(user => <tr key={user.id} className={user.deletedAt ? 'admin-deleted-row' : ''}>
-          <td><strong>{displayName(user)}</strong><span className="admin-subline">@{user.username}</span></td><td>{user.email}</td><td>{user.deletedAt ? 'Yopilgan' : new Intl.DateTimeFormat('uz-UZ', { dateStyle: 'medium' }).format(new Date(user.createdAt)) + ' dan'}</td><td>{user._count.messages} xabar · {user._count.memberships} suhbat</td><td className="admin-actions">{!user.deletedAt && <><button className="admin-icon-action" aria-label={`${displayName(user)} profilini tahrirlash`} title="Profilni tahrirlash" onClick={() => startEdit(user)}><Pencil size={17}/></button>{user.email.toLowerCase() !== 'jumayevdev@gmail.com' && <button className="admin-icon-action danger" aria-label={`${displayName(user)} akkauntini yopish`} title="Akkauntni yopish" onClick={() => void closeAccount(user)} disabled={busy}><Trash2 size={17}/></button>}</>}</td>
+          <td><strong>{displayName(user)}</strong><span className="admin-subline">@{user.username}</span></td><td>{user.email}</td><td>{user.deletedAt ? 'Yopilgan' : new Intl.DateTimeFormat('uz-UZ', { dateStyle: 'medium' }).format(new Date(user.createdAt)) + ' dan'}<span className="admin-subline">{user.lastSeen ? 'Oxirgi faollik: ' + dateTime(user.lastSeen) : 'Faollik qayd etilmagan'} · {user.showActivity ? 'Ochiq' : 'Yopiq'}</span></td><td>{user._count.messages} xabar · {user._count.memberships} suhbat</td><td className="admin-actions">{!user.deletedAt && <><button className="admin-icon-action" aria-label={`${displayName(user)} profilini tahrirlash`} title="Profilni tahrirlash" onClick={() => startEdit(user)}><Pencil size={17}/></button>{user.email.toLowerCase() !== 'jumayevdev@gmail.com' && <button className="admin-icon-action danger" aria-label={`${displayName(user)} akkauntini yopish`} title="Akkauntni yopish" onClick={() => void closeAccount(user)} disabled={busy}><Trash2 size={17}/></button>}</>}</td>
         </tr>)}</tbody></table>{users.length === 0 && <p className="admin-empty">Mos foydalanuvchi topilmadi.</p>}</div>
         <div className="admin-pager"><button onClick={() => setUserPage(value => Math.max(1, value - 1))} disabled={userPage <= 1}><ChevronLeft size={17}/> Oldingi</button><span>{userPage}-sahifa</span><button onClick={() => setUserPage(value => value + 1)} disabled={users.length < 40}>Keyingi <ChevronRight size={17}/></button></div>
       </>}
@@ -140,7 +130,7 @@ export default function AdminPanel() {
       </>}
       {tab === 'audit' && <><div className="admin-section-heading"><div><h2>Audit jurnali</h2><p>Oxirgi 100 admin amali. Xabar matni auditga saqlanmaydi.</p></div></div><div className="admin-audit-list">{audit.map(event => <article className="admin-audit-event" key={event.id}><span className="audit-dot"/><div><strong>{event.action}</strong><small>{event.targetUserId ? `Foydalanuvchi: ${event.targetUserId}` : event.conversationId ? `Suhbat: ${event.conversationId}` : 'Admin panel'}</small></div><time>{dateTime(event.createdAt)}</time></article>)}{audit.length === 0 && <p className="admin-empty">Audit yozuvlari yo‘q.</p>}</div></>}
     </section>
-    {editing && <div className="admin-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setEditing(null); }}><form className="admin-edit-modal" onSubmit={event => { event.preventDefault(); void saveUser(); }}><header><div><span className="eyebrow">AKKAUNT BOSHQARUVI</span><h2>Profilni tahrirlash</h2></div><button type="button" className="admin-icon-action" aria-label="Yopish" onClick={() => setEditing(null)}><X size={19}/></button></header><label>Username<input value={form.username} maxLength={24} onChange={event => setForm(current => ({ ...current, username: event.target.value.replace(/^@/, '').toLowerCase() }))}/><small>Admin uchun 1–24 belgi. Band username’ni egasi almashtirilgach belgilang.</small></label><label>Ism<input value={form.firstName} maxLength={60} onChange={event => setForm(current => ({ ...current, firstName: event.target.value }))}/></label><label>Familiya<input value={form.lastName} maxLength={60} onChange={event => setForm(current => ({ ...current, lastName: event.target.value }))}/></label><footer><button type="button" className="admin-cancel" onClick={() => setEditing(null)}>Bekor qilish</button><button type="submit" className="admin-primary" disabled={busy}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button></footer></form></div>}
+    {editing && <div className="admin-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setEditing(null); }}><form className="admin-edit-modal" onSubmit={event => { event.preventDefault(); void saveUser(); }}><header><div><span className="eyebrow">AKKAUNT BOSHQARUVI</span><h2>Profilni tahrirlash</h2></div><button type="button" className="admin-icon-action" aria-label="Yopish" onClick={() => setEditing(null)}><X size={19}/></button></header><label>Username<input value={form.username} maxLength={24} onChange={event => setForm(current => ({ ...current, username: event.target.value.replace(/^@/, '').toLowerCase() }))}/><small>1–24 belgi. Avval ishlatilgan username qayta berilmaydi.</small></label><label>Ism<input value={form.firstName} maxLength={60} onChange={event => setForm(current => ({ ...current, firstName: event.target.value }))}/></label><label>Familiya<input value={form.lastName} maxLength={60} onChange={event => setForm(current => ({ ...current, lastName: event.target.value }))}/></label><footer><button type="button" className="admin-cancel" onClick={() => setEditing(null)}>Bekor qilish</button><button type="submit" className="admin-primary" disabled={busy}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button></footer></form></div>}
     {notice && <div className="admin-toast" role="status">{notice}<button aria-label="Xabarni yopish" onClick={() => setNotice('')}><X size={17}/></button></div>}
   </main>;
 }

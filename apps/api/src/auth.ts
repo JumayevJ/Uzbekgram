@@ -8,9 +8,9 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as argon2 from 'argon2';
 import { PrismaService } from './prisma';
 
-type PublicUser = { id: string; firstName: string; lastName: string; username: string; email: string; bio: string; avatarUrl: string | null };
+type PublicUser = { id: string; firstName: string; lastName: string; username: string; email: string; bio: string; avatarUrl: string | null; showActivity: boolean };
 export type AuthorizedRequest = Request & { authUser: PublicUser; authSessionId: string };
-const PUBLIC_USER = { id: true, firstName: true, lastName: true, username: true, email: true, bio: true, avatarUrl: true } as const;
+const PUBLIC_USER = { id: true, firstName: true, lastName: true, username: true, email: true, bio: true, avatarUrl: true, showActivity: true } as const;
 const SID = 'uzbekgram_sid';
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const secure = () => process.env.NODE_ENV === 'production';
@@ -80,10 +80,17 @@ export class AuthService {
     const active = await this.prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { id: true } });
     if (!active) throw new UnauthorizedException('Bu akkaunt faol emas.');
     const token = randomBytes(32).toString('hex');
-    const { user } = await this.prisma.session.create({
-      data: { userId, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + MAX_AGE_MS) },
-      select: { user: { select: PUBLIC_USER } },
-    });
+    const now = new Date();
+    const [{ user }] = await this.prisma.$transaction([
+      this.prisma.session.create({
+        data: { userId, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + MAX_AGE_MS) },
+        select: { user: { select: PUBLIC_USER } },
+      }),
+      this.prisma.user.updateMany({
+        where: { id: userId, deletedAt: null, OR: [{ lastSeen: null }, { lastSeen: { lt: now } }] },
+        data: { lastSeen: now },
+      }),
+    ]);
     return { token, user };
   }
 

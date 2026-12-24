@@ -4,8 +4,14 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from './prisma';
 import { AuthGuard, AuthorizedRequest } from './auth';
+import { EventEmitter } from 'node:events';
+import { randomBytes } from 'node:crypto';
 
-const PUBLIC_PROFILE = { id: true, username: true, firstName: true, lastName: true, bio: true, avatarUrl: true, lastSeen: true } as const;
+const PUBLIC_PROFILE = { id: true, username: true, firstName: true, lastName: true, bio: true, avatarUrl: true, lastSeen: true, showActivity: true } as const;
+function visibleProfile<T extends { lastSeen: Date | null; showActivity: boolean }>(user: T) {
+  const { showActivity, ...profile } = user;
+  return { ...profile, lastSeen: showActivity ? user.lastSeen : null };
+}
 const MESSAGE_INCLUDES = {
   sender: { select: { id: true, username: true, firstName: true, avatarUrl: true } },
   replyTo: { select: { id: true, senderId: true, content: true, deletedAt: true } },
@@ -17,9 +23,23 @@ const asId = (value: unknown) => {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new BadRequestException('Invalid identifier');
   return value;
 };
+const randomSpaceUsername = () => `ug_${randomBytes(9).toString('hex')}`;
+function spaceIdentity(input: any, defaultPublic: boolean) {
+  if (input?.isPublic !== undefined && typeof input.isPublic !== 'boolean') throw new BadRequestException('Ko‘rinish turi noto‘g‘ri.');
+  const isPublic = input?.isPublic ?? defaultPublic;
+  const supplied = typeof input?.username === 'string' ? input.username.trim().replace(/^@/, '').toLowerCase() : '';
+  if (input?.username !== undefined && typeof input.username !== 'string') throw new BadRequestException('Username noto‘g‘ri.');
+  if (supplied && (!isPublic || !/^[a-z0-9_]{5,24}$/.test(supplied))) throw new BadRequestException('Ommaviy username 5–24 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.');
+  return { isPublic, username: supplied || randomSpaceUsername() };
+}
+function usernameConflict(error: unknown): never {
+  if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') throw new ConflictException('Bu username avval ishlatilgan. Boshqasini tanlang.');
+  throw error;
+}
 
 @Injectable()
 export class ChatService {
+  readonly activityPrivacyEvents = new EventEmitter();
   private readonly profileWrites = new Map<string, { count: number; expires: number }>();
   private readonly communityWrites = new Map<string, { count: number; expires: number }>();
   constructor(private readonly prisma: PrismaService) {}
@@ -36,7 +56,7 @@ export class ChatService {
   async searchUsers(me: string, raw: unknown) {
     const q = String(raw ?? '').trim().slice(0, 50);
     if (q.length < 2) return [];
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       where: { id: { not: me }, OR: [
         { username: { contains: q, mode: 'insensitive' } },
         { firstName: { contains: q, mode: 'insensitive' } },
@@ -45,6 +65,7 @@ export class ChatService {
       select: PUBLIC_PROFILE,
       orderBy: { username: 'asc' }, take: 20,
     });
+    return users.map(visibleProfile);
   }
 
   async publicProfile(rawUsername: unknown) {
@@ -52,18 +73,21 @@ export class ChatService {
     const username = rawUsername.trim().replace(/^@/, '').toLowerCase();
     const user = await this.prisma.user.findFirst({
       where: { username, deletedAt: null },
-      select: { id: true, username: true, firstName: true, lastName: true, bio: true, avatarUrl: true, lastSeen: true, createdAt: true },
+      select: { ...PUBLIC_PROFILE, createdAt: true },
     });
     if (!user) throw new NotFoundException('Profil topilmadi.');
-    return user;
+    return visibleProfile(user);
   }
 
   async usernameAvailability(me: string, raw: unknown) {
     if (typeof raw !== 'string') throw new BadRequestException('Username noto‘g‘ri.');
     const username = raw.trim().toLowerCase();
     if (!/^[a-z0-9_]{5,24}$/.test(username)) throw new BadRequestException('Username 5–24 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.');
-    const existing = await this.prisma.user.findFirst({ where: { username, deletedAt: null }, select: { id: true } });
-    return { available: !existing || existing.id === me };
+    const [existing, claim] = await Promise.all([
+      this.prisma.user.findFirst({ where: { username, id: me, deletedAt: null }, select: { id: true } }),
+      this.prisma.usernameClaim.findUnique({ where: { name: username }, select: { name: true } }),
+    ]);
+    return { available: !!existing || !claim };
   }
 
   async updateProfile(me: string, input: any) {
@@ -74,7 +98,7 @@ export class ChatService {
     window.count++;
     this.profileWrites.set(me, window);
     if (!input || typeof input !== 'object') throw new BadRequestException('Invalid profile');
-    const data: { username?: string; firstName?: string; lastName?: string; bio?: string } = {};
+    const data: { username?: string; firstName?: string; lastName?: string; bio?: string; showActivity?: boolean } = {};
     if (input.username !== undefined) {
       if (typeof input.username !== 'string') throw new BadRequestException('Username noto‘g‘ri.');
       const username = input.username.trim().toLowerCase();
@@ -99,15 +123,20 @@ export class ChatService {
       if (typeof input.bio !== 'string' || input.bio.length > 240) throw new BadRequestException('Bio must be 240 characters or less');
       data.bio = input.bio.trim();
     }
+    let previousActivity: boolean | undefined;
+    if (input.showActivity !== undefined) {
+      if (typeof input.showActivity !== 'boolean') throw new BadRequestException('Faollik sozlamasi noto‘g‘ri.');
+      previousActivity = (await this.prisma.user.findUnique({ where: { id: me }, select: { showActivity: true } }))?.showActivity;
+      data.showActivity = input.showActivity;
+    }
     if (!Object.keys(data).length) throw new BadRequestException('No editable values provided');
     try {
-      return await this.prisma.user.update({ where: { id: me }, data, select: PUBLIC_PROFILE });
+      const updated = await this.prisma.user.update({ where: { id: me }, data, select: PUBLIC_PROFILE });
+      if (previousActivity !== undefined && previousActivity !== updated.showActivity) this.activityPrivacyEvents.emit('changed', me, updated.showActivity);
+      return updated;
     } catch (error: unknown) {
       // The database unique constraint also covers simultaneous rename requests.
-      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
-        throw new ConflictException('Bu username band. Boshqasini tanlang.');
-      }
-      throw error;
+      return usernameConflict(error);
     }
   }
 
@@ -145,16 +174,42 @@ export class ChatService {
     const description = typeof input?.description === 'string' ? input.description.trim() : '';
     if (name.length < 2 || name.length > 80) throw new BadRequestException('Guruh nomi 2–80 belgidan iborat bo‘lsin.');
     if (description.length > 300) throw new BadRequestException('Guruh tavsifi 300 belgidan oshmasin.');
-    if (!Array.isArray(input?.userIds) || input.userIds.length < 1 || input.userIds.length > 49) throw new BadRequestException('Guruhga kamida bitta va ko‘pi bilan 49 ta a’zo qo‘shing.');
+    if (!Array.isArray(input?.userIds) || input.userIds.length > 49) throw new BadRequestException('Ko‘pi bilan 49 ta odamni taklif qiling.');
     const requested: string[] = Array.from(new Set<string>((input.userIds as unknown[]).map((id: unknown) => asId(id)))).filter(id => id !== me);
-    if (!requested.length) throw new BadRequestException('Guruhda sizdan tashqari kamida bitta a’zo bo‘lsin.');
     const users = await this.prisma.user.findMany({ where: { id: { in: requested }, deletedAt: null }, select: { id: true } });
     if (users.length !== requested.length) throw new NotFoundException('Tanlangan foydalanuvchilardan biri topilmadi.');
+    const identity = spaceIdentity(input, false);
     const conversation = await this.prisma.conversation.create({ data: {
-      type: 'GROUP', name, description, createdById: me,
-      members: { create: [{ userId: me, role: 'OWNER' }, ...requested.map(userId => ({ userId, role: 'MEMBER' as const }))] },
-    }, select: { id: true } });
+      type: 'GROUP', name, description, createdById: me, ...identity,
+      members: { create: { userId: me, role: 'OWNER' } },
+      groupInvites: { create: requested.map(userId => ({ userId })) },
+    }, select: { id: true } }).catch(usernameConflict);
     return conversation;
+  }
+
+  async groupInvites(me: string, rawPage: unknown) {
+    const page = Math.max(1, Math.min(10_000, Number.parseInt(String(rawPage ?? '1'), 10) || 1));
+    return this.prisma.groupInvite.findMany({
+      where: { userId: me, status: 'PENDING', conversation: { type: { in: ['GROUP', 'CHANNEL'] } } },
+      select: { id: true, createdAt: true, conversation: { select: { name: true, description: true,
+        creator: { select: { username: true, firstName: true, lastName: true } } } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * 12, take: 12,
+    });
+  }
+
+  async respondGroupInvite(me: string, rawId: string, accept: unknown) {
+    this.limitCommunityWrite(me);
+    const id = asId(rawId);
+    if (typeof accept !== 'boolean') throw new BadRequestException('Taklif javobi noto‘g‘ri.');
+    return this.prisma.$transaction(async tx => {
+      const invite = await tx.groupInvite.findFirst({ where: { id, userId: me, status: 'PENDING', conversation: { type: { in: ['GROUP', 'CHANNEL'] } } }, select: { conversationId: true } });
+      if (!invite) throw new NotFoundException('Taklif topilmadi yoki unga javob berilgan.');
+      const changed = await tx.groupInvite.updateMany({ where: { id, userId: me, status: 'PENDING' }, data: { status: accept ? 'ACCEPTED' : 'DECLINED', respondedAt: new Date() } });
+      if (!changed.count) throw new ConflictException('Taklifga avval javob berilgan.');
+      if (accept) await tx.conversationMember.upsert({ where: { conversationId_userId: { conversationId: invite.conversationId, userId: me } },
+        create: { conversationId: invite.conversationId, userId: me, role: 'MEMBER' }, update: {} });
+      return { conversationId: invite.conversationId, accepted: accept };
+    });
   }
 
   async createChannel(me: string, input: any) {
@@ -163,19 +218,20 @@ export class ChatService {
     const description = typeof input?.description === 'string' ? input.description.trim() : '';
     if (name.length < 2 || name.length > 80) throw new BadRequestException('Kanal nomi 2–80 belgidan iborat bo‘lsin.');
     if (description.length > 300) throw new BadRequestException('Kanal tavsifi 300 belgidan oshmasin.');
+    const identity = spaceIdentity(input, true);
     const channel = await this.prisma.conversation.create({ data: {
-      type: 'CHANNEL', name, description, createdById: me,
+      type: 'CHANNEL', name, description, createdById: me, ...identity,
       members: { create: { userId: me, role: 'OWNER' } },
-    }, select: { id: true } });
+    }, select: { id: true } }).catch(usernameConflict);
     return channel;
   }
 
   async listChannels(me: string, rawPage: unknown) {
     const page = Math.max(1, Math.min(10_000, Number.parseInt(String(rawPage ?? '1'), 10) || 1));
     const rows = await this.prisma.conversation.findMany({
-      where: { type: 'CHANNEL' },
+      where: { type: 'CHANNEL', OR: [{ isPublic: true }, { members: { some: { userId: me } } }] },
       select: {
-        id: true, name: true, description: true, createdById: true, updatedAt: true,
+        id: true, name: true, username: true, isPublic: true, description: true, createdById: true, updatedAt: true,
         creator: { select: { id: true, username: true, firstName: true, lastName: true } },
         members: { where: { userId: me }, select: { userId: true } },
         _count: { select: { members: true, messages: true } },
@@ -183,7 +239,7 @@ export class ChatService {
       orderBy: { updatedAt: 'desc' }, skip: (page - 1) * 30, take: 30,
     });
     return rows.map(row => ({
-      id: row.id, name: row.name ?? 'Kanal', description: row.description, createdById: row.createdById,
+      id: row.id, name: row.name ?? 'Kanal', username: row.isPublic || row.createdById === me ? row.username : null, isPublic: row.isPublic, description: row.description, createdById: row.createdById,
       creator: row.creator, memberCount: row._count.members, messageCount: row._count.messages, isMember: row.members.length > 0,
     }));
   }
@@ -191,11 +247,62 @@ export class ChatService {
   async joinChannel(me: string, rawId: unknown) {
     this.limitCommunityWrite(me);
     const id = asId(rawId);
-    const channel = await this.prisma.conversation.findFirst({ where: { id, type: 'CHANNEL' }, select: { id: true } });
-    if (!channel) throw new NotFoundException('Kanal topilmadi.');
-    await this.prisma.conversationMember.upsert({
-      where: { conversationId_userId: { conversationId: id, userId: me } },
-      create: { conversationId: id, userId: me, role: 'MEMBER' }, update: {},
+    await this.prisma.$transaction(async tx => {
+      const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Conversation" WHERE "id" = ${id}::uuid AND "type" = 'CHANNEL' AND "isPublic" = true FOR UPDATE`;
+      if (!rows.length) throw new NotFoundException('Kanal topilmadi.');
+      await tx.conversationMember.upsert({ where: { conversationId_userId: { conversationId: id, userId: me } },
+        create: { conversationId: id, userId: me, role: 'MEMBER' }, update: {} });
+    });
+    return { id };
+  }
+
+  async updateSpace(me: string, rawId: string, input: any) {
+    this.limitCommunityWrite(me);
+    const id = asId(rawId);
+    const space = await this.prisma.conversation.findFirst({ where: { id, createdById: me, type: { in: ['GROUP', 'CHANNEL'] } }, select: { id: true } });
+    if (!space) throw new ForbiddenException('Faqat guruh yoki kanal egasi sozlamalarni o‘zgartira oladi.');
+    if (typeof input?.isPublic !== 'boolean') throw new BadRequestException('Ko‘rinish turi noto‘g‘ri.');
+    const data: { isPublic: boolean; username?: string } = { isPublic: input.isPublic };
+    if (input.username !== undefined) {
+      if (!input.isPublic || typeof input.username !== 'string') throw new BadRequestException('Username faqat ommaviy guruh yoki kanal uchun o‘zgartiriladi.');
+      const username = input.username.trim().replace(/^@/, '').toLowerCase();
+      if (!/^[a-z0-9_]{5,24}$/.test(username)) throw new BadRequestException('Username 5–24 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.');
+      data.username = username;
+    }
+    return this.prisma.conversation.update({ where: { id }, data, select: { id: true, username: true, isPublic: true } }).catch(usernameConflict);
+  }
+
+  async inviteToSpace(me: string, rawId: string, rawUsers: unknown) {
+    this.limitCommunityWrite(me);
+    const id = asId(rawId);
+    if (!Array.isArray(rawUsers) || !rawUsers.length || rawUsers.length > 49) throw new BadRequestException('1–49 ta foydalanuvchini tanlang.');
+    const userIds = [...new Set(rawUsers.map(asId))].filter(userId => userId !== me);
+    const space = await this.prisma.conversation.findFirst({ where: { id, createdById: me, type: { in: ['GROUP', 'CHANNEL'] } }, select: { id: true } });
+    if (!space) throw new ForbiddenException('Faqat egasi taklif yubora oladi.');
+    const users = await this.prisma.user.findMany({ where: { id: { in: userIds }, deletedAt: null }, select: { id: true } });
+    if (users.length !== userIds.length) throw new NotFoundException('Foydalanuvchi topilmadi.');
+    const members = await this.prisma.conversationMember.findMany({ where: { conversationId: id, userId: { in: userIds } }, select: { userId: true } });
+    const present = new Set(members.map(member => member.userId));
+    const result = await this.prisma.groupInvite.createMany({ data: userIds.filter(userId => !present.has(userId)).map(userId => ({ conversationId: id, userId })), skipDuplicates: true });
+    return { invited: result.count };
+  }
+
+  async searchSpaces(raw: unknown, rawPage: unknown) {
+    const q = typeof raw === 'string' ? raw.trim().replace(/^@/, '').toLowerCase() : '';
+    if (!/^[a-z0-9_]{2,24}$/.test(q)) return [];
+    const page = Math.max(1, Math.min(10_000, Number.parseInt(String(rawPage ?? '1'), 10) || 1));
+    return this.prisma.conversation.findMany({ where: { isPublic: true, type: { in: ['GROUP', 'CHANNEL'] }, username: { startsWith: q } },
+      select: { id: true, type: true, name: true, username: true, description: true }, orderBy: { username: 'asc' }, skip: (page - 1) * 12, take: 12 });
+  }
+
+  async joinSpace(me: string, rawId: string) {
+    this.limitCommunityWrite(me);
+    const id = asId(rawId);
+    await this.prisma.$transaction(async tx => {
+      const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Conversation" WHERE "id" = ${id}::uuid AND "isPublic" = true AND "type" IN ('GROUP', 'CHANNEL') FOR UPDATE`;
+      if (!rows.length) throw new NotFoundException('Ommaviy guruh yoki kanal topilmadi.');
+      await tx.conversationMember.upsert({ where: { conversationId_userId: { conversationId: id, userId: me } },
+        create: { conversationId: id, userId: me, role: 'MEMBER' }, update: {} });
     });
     return { id };
   }
@@ -238,15 +345,18 @@ export class ChatService {
     }) : [];
     const unread = new Map<string, number>();
     for (const receipt of unseen) unread.set(receipt.message.conversationId, (unread.get(receipt.message.conversationId) ?? 0) + 1);
-    return conversations.map(c => ({
+    return conversations.map(c => {
+      const members = c.members.map(member => ({ ...visibleProfile(member.user), role: member.role }));
+      return ({
       id: c.id, updatedAt: c.updatedAt,
       type: c.type, name: c.name, description: c.description, createdById: c.createdById,
+      username: c.type !== 'DIRECT' && (c.isPublic || c.createdById === me) ? c.username : null, isPublic: c.isPublic,
       memberCount: c.members.length, isOwner: c.createdById === me,
-      members: c.members.map(member => ({ ...member.user, role: member.role })),
-      peer: c.members.find(m => m.userId !== me)?.user ?? c.members.find(m => m.userId === me)?.user ?? null,
+      members,
+      peer: members.find(m => m.id !== me) ?? members.find(m => m.id === me) ?? null,
       lastMessage: c.messages[0] ?? null,
       unreadCount: unread.get(c.id) ?? 0,
-    }));
+    }); });
   }
 
   async messages(me: string, conversationId: string, before?: string) {
@@ -422,6 +532,15 @@ export class ChatController {
   @Post('groups')
   group(@Req() req: AuthorizedRequest, @Body() body: unknown) { this.validateOrigin(req); return this.chats.createGroup(req.authUser.id, body); }
 
+  @Get('group-invites')
+  invites(@Req() req: AuthorizedRequest, @Query('page') page?: string) { return this.chats.groupInvites(req.authUser.id, page); }
+
+  @Post('group-invites/:id/respond')
+  respondInvite(@Req() req: AuthorizedRequest, @Param('id') id: string, @Body() body: unknown) {
+    this.validateOrigin(req);
+    return this.chats.respondGroupInvite(req.authUser.id, id, typeof body === 'object' && body !== null && 'accept' in body ? body.accept : undefined);
+  }
+
   @Post('channels')
   channel(@Req() req: AuthorizedRequest, @Body() body: unknown) { this.validateOrigin(req); return this.chats.createChannel(req.authUser.id, body); }
 
@@ -430,6 +549,22 @@ export class ChatController {
 
   @Post('channels/:id/join')
   joinChannel(@Req() req: AuthorizedRequest, @Param('id') id: string) { this.validateOrigin(req); return this.chats.joinChannel(req.authUser.id, id); }
+
+  @Get('spaces/search')
+  searchSpaces(@Query('q') q?: string, @Query('page') page?: string) { return this.chats.searchSpaces(q, page); }
+
+  @Patch('spaces/:id')
+  updateSpace(@Req() req: AuthorizedRequest, @Param('id') id: string, @Body() body: unknown) {
+    this.validateOrigin(req); return this.chats.updateSpace(req.authUser.id, id, body);
+  }
+
+  @Post('spaces/:id/join')
+  joinSpace(@Req() req: AuthorizedRequest, @Param('id') id: string) { this.validateOrigin(req); return this.chats.joinSpace(req.authUser.id, id); }
+
+  @Post('spaces/:id/invite')
+  inviteSpace(@Req() req: AuthorizedRequest, @Param('id') id: string, @Body() body: any) {
+    this.validateOrigin(req); return this.chats.inviteToSpace(req.authUser.id, id, body?.userIds);
+  }
 
   @Post('conversations/:id/leave')
   leave(@Req() req: AuthorizedRequest, @Param('id') id: string) { this.validateOrigin(req); return this.chats.leaveConversation(req.authUser.id, id); }

@@ -1,5 +1,12 @@
 # Uzbekgram — closed beta progress
 
+## Faollik, rozilik va guruh/kanal identifikatorlari
+
+- Oxirgi faollik kirishda, ulanishda, uzilishda va har 60 soniyada saqlanadi. Profil egasi uni boshqalarga ko‘rsatishni tanlaydi. Standart holat yopiq. Admin panelda saqlangan vaqt ko‘rinadi.
+- Guruh va kanal takliflari qabul qilinmaguncha a’zolik yaratilmadi. Egalar ko‘rinishni o‘zgartirishi, ommaviy username belgilashi va taklif yuborishi mumkin.
+- Foydalanuvchi, guruh va kanal username’lari umumiy reyestrda band qilinadi. Nom o‘zgarsa ham eski nom qayta berilmaydi. Migratsiya oldingi barcha tarixni tiklay olmaydi, mavjud nomlarni ro‘yxatga oladi.
+- API va web production build, beshta tuzilma/faollik testi, izolyatsiyalangan PostgreSQL’da migratsiyalar va rozilik testi o‘tdi. Chromium’da 320/390/768/1440 px, yorug‘ va qorong‘i mavzular sinov API bilan tekshirildi.
+
 ## Egasi admin paneli, profil sahifasi va qish mavzusi — 2026-12-24
 
 - Faqat serverdagi `jumayevdev@gmail.com` egasi uchun `/admin` va `AuthGuard` ustidagi owner guard qo‘shildi. `UZBEKGRAM_OWNER_EMAIL` bilan egani deploymentda almashtirish mumkin. Admin foydalanuvchilarni qidiradi, ism/username’ni tahrirlaydi, akkauntni yumshoq yopadi va sahifalangan suhbat tarixini o‘qiydi.

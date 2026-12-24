@@ -106,6 +106,23 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .85; }
 .privacy-editor { padding: clamp(4px,2vw,20px); }
 .privacy-editor-preview, .privacy-editor textarea { background: var(--field); }
 .privacy-editor-actions { gap: 12px; }
+.profile-fields .activity-setting { display: flex; flex-direction: row; align-items: center; gap: 12px; line-height: 1.5; }
+.profile-fields .activity-setting input { width: 22px; height: 22px; flex: 0 0 22px; }
+.invite-section { margin: 0 20px 10px; }
+.invite-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; border: 0; background: transparent; color: var(--accent); font-weight: 650; }
+.invite-toggle span { border-radius: 20px; background: var(--msg-out); padding: 3px 8px; font-size: 11px; }
+.invite-panel { max-height: 38vh; overflow: auto; padding: 10px; border: 1px solid var(--divider); border-radius: 16px; background: var(--field); }
+.invite-panel p, .invite-card small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.invite-card { display: grid; gap: 6px; padding: 12px 4px; border-bottom: 1px solid var(--divider); }
+.invite-card div, .invite-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.invite-card button, .invite-pages button { min-height: 44px; border: 1px solid var(--divider); border-radius: 10px; background: var(--sidebar); color: var(--accent); padding: 0 10px; font-size: 13px; }
+.chat-contact { min-width: 0; }
+.chat-menu { position: relative; }
+.chat-menu summary { list-style: none; cursor: pointer; }
+.chat-menu summary::-webkit-details-marker { display: none; }
+.chat-menu-items { position: absolute; z-index: 10; right: 0; top: calc(100% + 6px); width: max-content; max-width: min(260px, 80vw); padding: 6px; border: 1px solid var(--divider); border-radius: 16px; background: var(--sidebar); box-shadow: var(--shadow); }
+.chat-menu-items button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text); text-align: left; }
+.chat-menu-items button:hover { background: var(--hover); }
 @media (hover: hover) {
   .send-button:not(:disabled):hover, .email-auth-primary:not(:disabled):hover,
   .button-primary:not(:disabled):hover, .admin-primary:not(:disabled):hover {

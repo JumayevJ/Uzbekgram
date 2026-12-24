@@ -12,14 +12,16 @@ import {
 import Avatar from './Avatar';
 import WinterControl from './WinterControl';
 import Link from 'next/link';
-import { api, API_BASE, Channel, Conversation, Message, User } from '../lib/api';
+import { api, API_BASE, Channel, Conversation, Message, PublicSpace, User } from '../lib/api';
 import { useTheme } from '../lib/useTheme';
+import { formatLastSeen } from '../lib/presence';
 
 const REACTIONS = ['👍','❤️','😂','🔥','😮','😢'];
 const USERNAME_PATTERN = /^[a-z0-9_]{5,24}$/;
 type UsernameAvailability = 'current' | 'checking' | 'available' | 'taken' | 'invalid' | 'unavailable';
 type ReactionEvent = { messageId: string; conversationId: string; userId: string; emoji: string | null };
 type SendAck = { ok: boolean; message?: Message; error?: string };
+type GroupInvite = { id: string; conversation: { name: string | null; description: string; creator: { username: string; firstName: string; lastName: string } | null } };
 const dateTime = (value: string) => new Intl.DateTimeFormat('uz-UZ', { hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 const shortDate = (value: string) => {
   const date = new Date(value);
@@ -57,7 +59,9 @@ export default function Messenger() {
   const profileDialog = useRef<HTMLDialogElement>(null);
   const groupDialog = useRef<HTMLDialogElement>(null);
   const channelDialog = useRef<HTMLDialogElement>(null);
+  const spaceDialog = useRef<HTMLDialogElement>(null);
   const [searchResults, setSearchResults] = useState<User[]>([]);
+  const [spaceResults, setSpaceResults] = useState<PublicSpace[]>([]);
   const [searching, setSearching] = useState(false);
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   const [messageQuery, setMessageQuery] = useState('');
@@ -74,6 +78,11 @@ export default function Messenger() {
   const [connected, setConnected] = useState(false);
   const [typing, setTyping] = useState<Record<string, boolean>>({});
   const [online, setOnline] = useState<Record<string, boolean>>({});
+  const [lastSeen, setLastSeen] = useState<Record<string, string | null>>({});
+  const [invites, setInvites] = useState<GroupInvite[]>([]);
+  const [invitePage, setInvitePage] = useState(1);
+  const [invitesOpen, setInvitesOpen] = useState(false);
+  const [inviteBusy, setInviteBusy] = useState<string | null>(null);
   const { theme, setTheme } = useTheme();
   const [awayFromBottom, setAwayFromBottom] = useState(false);
   const followBottom = useRef(true);
@@ -85,13 +94,19 @@ export default function Messenger() {
   const [channelOpen, setChannelOpen] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
+  const [groupPublic, setGroupPublic] = useState(false);
+  const [groupUsername, setGroupUsername] = useState('');
+  const [inviteSpaceId, setInviteSpaceId] = useState<string | null>(null);
   const [groupSearch, setGroupSearch] = useState('');
   const [groupSearchResults, setGroupSearchResults] = useState<User[]>([]);
   const [groupMembers, setGroupMembers] = useState<User[]>([]);
   const [channelName, setChannelName] = useState('');
   const [channelDescription, setChannelDescription] = useState('');
+  const [channelPublic, setChannelPublic] = useState(true);
+  const [channelUsername, setChannelUsername] = useState('');
+  const [spaceSettings, setSpaceSettings] = useState<{ id: string; isPublic: boolean; username: string } | null>(null);
   const [communityBusy, setCommunityBusy] = useState(false);
-  const [profile, setProfile] = useState({ username: '', firstName: '', lastName: '', bio: '' });
+  const [profile, setProfile] = useState({ username: '', firstName: '', lastName: '', bio: '', showActivity: false });
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [usernameAvailability, setUsernameAvailability] = useState<UsernameAvailability>('current');
@@ -133,7 +148,7 @@ export default function Messenger() {
     api<{ user: User }>('/api/auth/me').then(({ user }) => {
       setMe(user);
       requestedConversation.current = new URLSearchParams(window.location.search).get('conversation');
-      setProfile({ username: user.username, firstName: user.firstName, lastName: user.lastName, bio: user.bio });
+      setProfile({ username: user.username, firstName: user.firstName, lastName: user.lastName, bio: user.bio, showActivity: user.showActivity === true });
     }).catch(() => router.replace('/login')).finally(() => setLoading(false));
   }, [router]);
 
@@ -161,6 +176,7 @@ export default function Messenger() {
   }, [profileOpen]);
   useEffect(() => { if (groupOpen) groupDialog.current?.showModal(); else groupDialog.current?.close(); }, [groupOpen]);
   useEffect(() => { if (channelOpen) channelDialog.current?.showModal(); else channelDialog.current?.close(); }, [channelOpen]);
+  useEffect(() => { if (spaceSettings) spaceDialog.current?.showModal(); else spaceDialog.current?.close(); }, [!!spaceSettings]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 4500);
@@ -172,6 +188,29 @@ export default function Messenger() {
     try { const result = await api<Conversation[]>('/api/conversations'); if (requestId === conversationsRequest.current) setConversations(result); }
     catch (error) { setNotice(getError(error)); }
   }, []);
+  const refreshInvites = useCallback(async (page: number) => {
+    try { setInvites(await api<GroupInvite[]>(`/api/group-invites?page=${page}`)); }
+    catch { /* Keep the last successful list during a temporary network outage. */ }
+  }, []);
+  useEffect(() => {
+    if (!me) return;
+    void refreshInvites(invitePage);
+    const timer = setInterval(() => void refreshInvites(invitePage), 30_000);
+    const onFocus = () => void refreshInvites(invitePage);
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(timer); window.removeEventListener('focus', onFocus); };
+  }, [me, invitePage, refreshInvites]);
+  const respondInvite = async (id: string, accept: boolean) => {
+    if (inviteBusy) return;
+    setInviteBusy(id);
+    try {
+      await api(`/api/group-invites/${encodeURIComponent(id)}/respond`, { method: 'POST', body: JSON.stringify({ accept }) });
+      setInvitePage(1); await refreshInvites(1);
+      if (accept) await refreshConversations();
+      setNotice(accept ? 'Guruhga qo‘shildingiz.' : 'Taklif rad etildi.');
+    } catch (error) { setNotice(getError(error)); }
+    finally { setInviteBusy(null); }
+  };
   const refreshChannels = useCallback(async () => {
     try { setChannels(await api<Channel[]>('/api/channels?page=1')); }
     catch (error) { setNotice(getError(error)); }
@@ -227,7 +266,7 @@ export default function Messenger() {
       refreshConversations();
       if (activeRef.current) loadMessages(activeRef.current, me.id);
     });
-    socket.on('disconnect', () => { setConnected(false); setOnline({}); setTyping({}); });
+    socket.on('disconnect', () => { setConnected(false); setOnline({}); setLastSeen({}); setTyping({}); });
     socket.on('presence:snapshot', (presence: Record<string, boolean>) => setOnline(presence));
     socket.on('connect_error', () => setConnected(false));
     socket.on('conversation:update', () => refreshConversations());
@@ -277,8 +316,10 @@ export default function Messenger() {
       if (peerTypingTimer.current) clearTimeout(peerTypingTimer.current);
       if (isTyping) peerTypingTimer.current = setTimeout(() => setTyping(current => ({ ...current, [conversationId]: false })), 2500);
     });
-    socket.on('presence:update', ({ userId, online: isOnline }: { userId: string; online: boolean }) => {
+    socket.on('presence:update', ({ userId, online: isOnline, lastSeen: seenAt }: { userId: string; online: boolean; lastSeen?: string }) => {
       setOnline(current => ({ ...current, [userId]: isOnline }));
+      if (seenAt === null) setLastSeen(current => ({ ...current, [userId]: null }));
+      else if (seenAt) setLastSeen(current => !current[userId] || seenAt > current[userId] ? { ...current, [userId]: seenAt } : current);
     });
     refreshConversations();
     return () => {
@@ -290,7 +331,7 @@ export default function Messenger() {
   }, [me, refreshConversations, loadMessages]);
 
   useEffect(() => {
-    if (search.trim().length < 2) { setSearchResults([]); setSearching(false); return; }
+    if (search.trim().length < 2) { setSearchResults([]); setSpaceResults([]); setSearching(false); return; }
     const ctrl = new AbortController();
     const timeout = setTimeout(() => {
       setSearching(true);
@@ -298,6 +339,9 @@ export default function Messenger() {
         .then(results => { if (!ctrl.signal.aborted) setSearchResults(results); })
         .catch(error => { if (!ctrl.signal.aborted) setNotice(getError(error)); })
         .finally(() => { if (!ctrl.signal.aborted) setSearching(false); });
+      api<PublicSpace[]>(`/api/spaces/search?q=${encodeURIComponent(search.trim())}`, { signal: ctrl.signal })
+        .then(results => { if (!ctrl.signal.aborted) setSpaceResults(results); })
+        .catch(() => { if (!ctrl.signal.aborted) setSpaceResults([]); });
     }, 300);
     return () => { clearTimeout(timeout); ctrl.abort(); };
   }, [search]);
@@ -345,11 +389,17 @@ export default function Messenger() {
 
   const createGroup = async (event: FormEvent) => {
     event.preventDefault();
-    if (communityBusy || !groupMembers.length) return;
+    if (communityBusy) return;
     setCommunityBusy(true);
     try {
-      const result = await api<{ id: string }>('/api/groups', { method: 'POST', body: JSON.stringify({ name: groupName, description: groupDescription, userIds: groupMembers.map(user => user.id) }) });
+      if (inviteSpaceId) {
+        const result = await api<{ invited: number }>(`/api/spaces/${inviteSpaceId}/invite`, { method: 'POST', body: JSON.stringify({ userIds: groupMembers.map(user => user.id) }) });
+        setInviteSpaceId(null); setGroupOpen(false); setGroupSearch(''); setGroupMembers([]);
+        setNotice(`${result.invited} ta taklif yuborildi.`); return;
+      }
+      const result = await api<{ id: string }>('/api/groups', { method: 'POST', body: JSON.stringify({ name: groupName, description: groupDescription, userIds: groupMembers.map(user => user.id), isPublic: groupPublic, username: groupPublic ? groupUsername : '' }) });
       setGroupOpen(false); setGroupName(''); setGroupDescription(''); setGroupSearch(''); setGroupMembers([]);
+      setGroupPublic(false); setGroupUsername('');
       setWorkspaceMode('GROUP'); await refreshConversations(); selectChat(result.id);
     } catch (error) { setNotice(getError(error)); }
     finally { setCommunityBusy(false); }
@@ -360,9 +410,31 @@ export default function Messenger() {
     if (communityBusy) return;
     setCommunityBusy(true);
     try {
-      const result = await api<{ id: string }>('/api/channels', { method: 'POST', body: JSON.stringify({ name: channelName, description: channelDescription }) });
+      const result = await api<{ id: string }>('/api/channels', { method: 'POST', body: JSON.stringify({ name: channelName, description: channelDescription, isPublic: channelPublic, username: channelPublic ? channelUsername : '' }) });
       setChannelOpen(false); setChannelName(''); setChannelDescription('');
+      setChannelPublic(true); setChannelUsername('');
       await refreshConversations(); setWorkspaceMode('CHANNEL'); selectChat(result.id);
+    } catch (error) { setNotice(getError(error)); }
+    finally { setCommunityBusy(false); }
+  };
+
+  const saveSpaceSettings = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!spaceSettings || communityBusy) return;
+    setCommunityBusy(true);
+    try {
+      await api(`/api/spaces/${spaceSettings.id}`, { method: 'PATCH', body: JSON.stringify({ isPublic: spaceSettings.isPublic, ...(spaceSettings.isPublic ? { username: spaceSettings.username } : {}) }) });
+      setSpaceSettings(null); await refreshConversations(); setNotice('Guruh yoki kanal sozlamalari saqlandi.');
+    } catch (error) { setNotice(getError(error)); }
+    finally { setCommunityBusy(false); }
+  };
+
+  const joinPublicSpace = async (space: PublicSpace) => {
+    if (communityBusy) return;
+    setCommunityBusy(true);
+    try {
+      await api(`/api/spaces/${space.id}/join`, { method: 'POST', body: '{}' });
+      await refreshConversations(); setWorkspaceMode(space.type); setSearch(''); selectChat(space.id);
     } catch (error) { setNotice(getError(error)); }
     finally { setCommunityBusy(false); }
   };
@@ -503,7 +575,7 @@ export default function Messenger() {
     try {
       const updated = await api<User>('/api/users/me', { method: 'PATCH', body: JSON.stringify(profile) });
       setMe(previous => ({ ...previous!, ...updated }));
-      setProfile({ username: updated.username, firstName: updated.firstName, lastName: updated.lastName, bio: updated.bio });
+      setProfile({ username: updated.username, firstName: updated.firstName, lastName: updated.lastName, bio: updated.bio, showActivity: updated.showActivity === true });
       setProfileOpen(false); setNotice('Profil saqlandi.');
     } catch (error) { setProfileError(getError(error)); }
     finally { setProfileBusy(false); }
@@ -545,6 +617,19 @@ export default function Messenger() {
       <div className="inbox-heading"><div><span className="eyebrow">SIZNING DAVRANGIZ</span><h1>Suhbatlar</h1></div><button className="icon-btn new-chat" aria-label="Yangi suhbat" onClick={() => searchInput.current?.focus()}><Pencil size={20}/></button></div>
       <div className="search-wrap"><Search size={19} /><input ref={searchInput} aria-label="Foydalanuvchilarni qidirish" value={search} onChange={e => setSearch(e.target.value)} placeholder="Username yoki ismni qidiring" />{search && <button aria-label="Qidiruvni tozalash" onClick={() => setSearch('')}><X size={15} /></button>}</div>
       <div className="workspace-tabs" aria-label="Suhbat turi"><button aria-pressed={workspaceMode === 'DIRECT'} onClick={() => { setWorkspaceMode('DIRECT'); setSearch(''); setUnreadOnly(false); }}>Shaxsiy</button><button aria-pressed={workspaceMode === 'GROUP'} onClick={() => { setWorkspaceMode('GROUP'); setSearch(''); setUnreadOnly(false); }}>Guruhlar</button><button aria-pressed={workspaceMode === 'CHANNEL'} onClick={() => { setWorkspaceMode('CHANNEL'); setSearch(''); setUnreadOnly(false); }}>Kanallar</button></div>
+      <div className="invite-section">
+        <button className="invite-toggle" aria-expanded={invitesOpen} onClick={() => { setInvitesOpen(!invitesOpen); setInvitePage(1); }}><UsersRound size={17}/> Guruh va kanal takliflari {invites.length > 0 && <span>{invites.length}{invites.length === 12 ? '+' : ''}</span>}</button>
+        {invitesOpen && <div className="invite-panel">
+          {!invites.length && <p>Hozircha guruh takliflari yo‘q.</p>}
+          {invites.map(invite => <article className="invite-card" key={invite.id}>
+            <strong>{invite.conversation.name || 'Guruh'}</strong>
+            <small>{invite.conversation.creator ? `@${invite.conversation.creator.username} taklif qildi` : 'Guruh taklifi'}</small>
+            {invite.conversation.description && <p>{invite.conversation.description}</p>}
+            <div><button disabled={!!inviteBusy} onClick={() => void respondInvite(invite.id, true)}>Qabul qilish</button><button disabled={!!inviteBusy} onClick={() => void respondInvite(invite.id, false)}>Rad etish</button></div>
+          </article>)}
+          <div className="invite-pages"><button disabled={invitePage === 1} onClick={() => setInvitePage(p => p - 1)}>Oldingi</button><span>{invitePage}</span><button disabled={invites.length < 12} onClick={() => setInvitePage(p => p + 1)}>Keyingi</button></div>
+        </div>}
+      </div>
       <div className="section-heading"><span>{workspaceMode === 'CHANNEL' ? 'Kanallar katalogi' : search.trim().length >= 2 ? 'Qidiruv natijalari' : workspaceMode === 'GROUP' ? 'Guruhlar' : 'Xabarlar'}</span><span className="badge-count">{workspaceMode === 'CHANNEL' ? channels.length : search.trim().length >= 2 ? searchResults.length : visibleConversations.length}</span></div>
       {workspaceMode !== 'CHANNEL' && <div className="inbox-filters" aria-label="Suhbatlar filtri"><button aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>Barchasi</button><button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>O‘qilmagan <span>{visibleConversations.filter(c => c.unreadCount > 0).length}</span></button></div>}
       <div className="conversation-list">
@@ -557,9 +642,14 @@ export default function Messenger() {
           </article>)}
         </> : search.trim().length >= 2 ? <>
           {searching && <div className="list-note">Qidirilmoqda...</div>}
-          {!searching && !searchResults.length && <div className="list-note">Hech kim topilmadi.</div>}
+          {!searching && !searchResults.length && !spaceResults.length && <div className="list-note">Hech kim topilmadi.</div>}
           {searchResults.map(person => <button className="conversation-item" key={person.id} onClick={() => router.push(`/profile/${encodeURIComponent(person.username)}`)}>
             <Avatar user={person} /><div className="conversation-info"><strong>{nameOf(person)}</strong><span>@{person.username}</span></div><ArrowRight size={18} className="muted" />
+          </button>)}
+          {spaceResults.map(space => <button className="conversation-item" key={space.id} disabled={communityBusy} onClick={() => void joinPublicSpace(space)}>
+            <div className="community-mark">{space.type === 'GROUP' ? <UsersRound size={19}/> : <Megaphone size={19}/>}</div>
+            <div className="conversation-info"><strong>{space.name}</strong><span>@{space.username} · {space.type === 'GROUP' ? 'Guruh' : 'Kanal'}</span></div>
+            <ArrowRight size={18} className="muted" />
           </button>)}
         </> : <>
           {!visibleConversations.length && !unreadOnly && <div className="list-note">{workspaceMode === 'GROUP' ? <UsersRound size={28}/> : <MessageCircleMore size={28}/>}<strong>{workspaceMode === 'GROUP' ? 'Birinchi guruhingizni yarating' : 'Davrangizni yarating'}</strong>{workspaceMode === 'GROUP' ? 'Yaqinlaringizni tanlang va birgalikda suhbat qiling.' : 'Do‘stingizni qidiring va birinchi xabarni yuboring.'}</div>}
@@ -584,8 +674,22 @@ export default function Messenger() {
         <header className="chat-header">
           <button className="icon-btn mobile-back" aria-label="Chatlar ro‘yxatiga qaytish" onClick={() => { setActiveId(null); activeRef.current = null; }}><ArrowLeft /></button>
           {activeConversation?.type === 'DIRECT' ? <Avatar user={peer} size="small" online={peer ? !!online[peer.id] : false} /> : <div className={`community-mark chat-community-mark ${activeConversation?.type === 'CHANNEL' ? 'channel-mark' : ''}`}>{activeConversation?.type === 'CHANNEL' ? <Megaphone size={19}/> : <UsersRound size={19}/>}</div>}
-          <div className="chat-contact"><strong>{activeTitle}</strong><span className={typing[activeId] ? 'typing-label' : ''}>{typing[activeId] ? 'yozmoqda...' : activeConversation?.type === 'DIRECT' ? peer && online[peer.id] ? 'Tarmoqda' : connected ? `@${peer?.username ?? ''}` : 'Qayta ulanmoqda...' : activeConversation?.type === 'CHANNEL' ? `${activeConversation.memberCount} kuzatuvchi · ${activeConversation.isOwner ? 'egasi siz' : 'postlarni egasi joylaydi'}` : `${activeConversation?.memberCount ?? 0} a’zo`}</span></div>
-          <div className="chat-actions"><span className={`connection-indicator ${connected ? 'connected' : ''}`} title={connected ? 'Ulangan' : 'Aloqa uzilgan'} /> <button className="icon-btn" aria-label="Xabarlarni qidirish" title="Xabarlarni qidirish" aria-expanded={messageSearchOpen} onClick={() => {setMessageSearchOpen(v => !v); setMessageQuery(''); setMessageResults([]);}}><Search size={21}/></button> {activeConversation && activeConversation.type === 'GROUP' && activeConversation.memberCount > 1 && <button className="channel-leave" onClick={() => void leaveCommunity(activeConversation)} disabled={communityBusy}>Guruhdan chiqish</button>} {activeConversation?.type === 'CHANNEL' && !activeConversation.isOwner && <button className="channel-leave" onClick={() => void leaveCommunity(activeConversation)} disabled={communityBusy}>Kuzatishni to‘xtatish</button>} <button className="icon-btn" aria-label="Suhbat ma’lumotlari va xabar maxfiyligi" title="Suhbat ma’lumotlari va xabar maxfiyligi" onClick={() => setNotice(`Suhbat: ${activeTitle}. Xabarlar serverda saqlanadi va end-to-end shifrlanmagan. Loyiha egasining tarixni ko‘rishi auditga yoziladi.`)}><MoreVertical size={21} /></button></div>
+          <div className="chat-contact"><strong>{activeTitle}</strong><span className={typing[activeId] ? 'typing-label' : ''}>{typing[activeId] ? 'yozmoqda...' : activeConversation?.type === 'DIRECT' ? peer && online[peer.id] ? 'Tarmoqda' : !connected ? 'Qayta ulanmoqda...' : peer ? formatLastSeen(lastSeen[peer.id] === null ? null : lastSeen[peer.id] ?? peer.lastSeen) ?? `@${peer.username}` : '' : activeConversation?.type === 'CHANNEL' ? `${activeConversation.memberCount} kuzatuvchi · ${activeConversation.isOwner ? 'egasi siz' : 'postlarni egasi joylaydi'}` : `${activeConversation?.memberCount ?? 0} a’zo`}</span></div>
+          <div className="chat-actions">
+            <button className="icon-btn" aria-label="Xabarlarni qidirish" title="Xabarlarni qidirish" aria-expanded={messageSearchOpen} onClick={() => {setMessageSearchOpen(v => !v); setMessageQuery(''); setMessageResults([]);}}><Search size={21}/></button>
+            <details className="chat-menu">
+              <summary className="icon-btn" aria-label="Suhbat amallari"><MoreVertical size={21}/></summary>
+              <div className="chat-menu-items">
+                {activeConversation?.isOwner && activeConversation.type !== 'DIRECT' && <>
+                  <button onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); setSpaceSettings({ id: activeConversation.id, isPublic: activeConversation.isPublic === true, username: activeConversation.username ?? '' }); }}><Settings size={17}/> Sozlamalar</button>
+                  <button onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); setInviteSpaceId(activeConversation.id); setGroupOpen(true); }}><UsersRound size={17}/> Taklif qilish</button>
+                </>}
+                {activeConversation && activeConversation.type === 'GROUP' && activeConversation.memberCount > 1 && <button disabled={communityBusy} onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); void leaveCommunity(activeConversation); }}><LogOut size={17}/> Guruhdan chiqish</button>}
+                {activeConversation?.type === 'CHANNEL' && !activeConversation.isOwner && <button disabled={communityBusy} onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); void leaveCommunity(activeConversation); }}><LogOut size={17}/> Kuzatishni to‘xtatish</button>}
+                <button onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); setNotice(`Suhbat: ${activeTitle}. Xabarlar serverda saqlanadi va end-to-end shifrlanmagan. Loyiha egasining tarixni ko‘rishi auditga yoziladi.`); }}><CircleHelp size={17}/> Suhbat ma’lumotlari</button>
+              </div>
+            </details>
+          </div>
         </header>
         {messageSearchOpen && <section className="message-search-panel" aria-label="Suhbatdagi qidiruv">
           <div className="message-search-field"><Search size={18}/><input autoFocus aria-label="Xabar ichidan qidirish" maxLength={100} value={messageQuery} onChange={e => {setMessageResults([]); setMessageSearchBusy(true); setMessageQuery(e.target.value);}} placeholder="Xabar matnini qidiring"/><button className="icon-btn" aria-label="Xabar qidiruvini yopish" onClick={() => {setMessageSearchOpen(false);setMessageQuery('');setMessageResults([]);}}><X size={18}/></button></div>
@@ -645,19 +749,28 @@ export default function Messenger() {
         <small id="username-help" className="username-help">Profilingiz username orqali topiladi. 5–24 ta belgi ishlating; harflar kichik ko‘rinishda saqlanadi.</small>
         <p id="username-status" className={`username-status username-${usernameAvailability}`} role={usernameAvailability === 'taken' ? 'alert' : 'status'} aria-live="polite">{usernameStatusText[usernameAvailability]}</p>
         {usernameServerError && <p className="form-error" role="alert">{profileError}</p>}
-        <label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label><label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label><label>O‘zim haqimda<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label>{profileError && !usernameServerError && <p className="form-error" role="alert">{profileError}</p>}<button className="button-primary" disabled={profileBusy || usernameAvailability === 'checking' || usernameAvailability === 'taken' || usernameAvailability === 'invalid'} type="submit">{profileBusy ? 'Saqlanmoqda...' : usernameAvailability === 'checking' ? 'Username tekshirilmoqda…' : 'O‘zgarishlarni saqlash'}</button></form>
+        <label>Ism<input required maxLength={60} value={profile.firstName} onChange={e => setProfile(current => ({ ...current, firstName: e.target.value }))} /></label>
+        <label>Familiya<input maxLength={60} value={profile.lastName} onChange={e => setProfile(current => ({ ...current, lastName: e.target.value }))} /></label>
+        <label>O‘zim haqimda<textarea maxLength={240} value={profile.bio} onChange={e => setProfile(current => ({ ...current, bio: e.target.value }))} /></label>
+        <label className="activity-setting"><input type="checkbox" checked={profile.showActivity} onChange={e => setProfile(current => ({ ...current, showActivity: e.target.checked }))}/> Onlayn holatim va oxirgi faolligimni boshqalarga ko‘rsatish</label>
+        {profileError && !usernameServerError && <p className="form-error" role="alert">{profileError}</p>}
+        <button className="button-primary" disabled={profileBusy || usernameAvailability === 'checking' || usernameAvailability === 'taken' || usernameAvailability === 'invalid'} type="submit">{profileBusy ? 'Saqlanmoqda...' : usernameAvailability === 'checking' ? 'Username tekshirilmoqda…' : 'O‘zgarishlarni saqlash'}</button></form>
       <div className="profile-notice"><CircleHelp size={15} /> Email: {me.email}</div>
       <button className="logout-row" onClick={logout}><LogOut size={17} /> Akkauntdan chiqish</button>
     </dialog>
-    <dialog ref={groupDialog} className="profile-modal community-dialog" aria-label="Guruh yaratish" onCancel={() => setGroupOpen(false)} onClose={() => setGroupOpen(false)}>
-      <div className="modal-top"><h2>Yangi guruh</h2><button className="icon-btn" aria-label="Guruh yaratishni yopish" onClick={() => setGroupOpen(false)}><X/></button></div>
+    <dialog ref={groupDialog} className="profile-modal community-dialog" aria-label={inviteSpaceId ? 'Taklif yuborish' : 'Guruh yaratish'} onCancel={() => { setGroupOpen(false); setInviteSpaceId(null); }} onClose={() => { setGroupOpen(false); setInviteSpaceId(null); }}>
+      <div className="modal-top"><h2>{inviteSpaceId ? 'Foydalanuvchilarni taklif qilish' : 'Yangi guruh'}</h2><button className="icon-btn" aria-label="Yopish" onClick={() => { setGroupOpen(false); setInviteSpaceId(null); }}><X/></button></div>
       <form className="profile-fields" onSubmit={createGroup}>
+        {!inviteSpaceId && <>
         <label>Guruh nomi<input required minLength={2} maxLength={80} value={groupName} onChange={event => setGroupName(event.target.value)} placeholder="Masalan, Do‘stlar"/></label>
         <label>Tavsif<textarea maxLength={300} value={groupDescription} onChange={event => setGroupDescription(event.target.value)} placeholder="Guruh haqida qisqacha"/></label>
+        <label className="activity-setting"><input type="checkbox" checked={groupPublic} onChange={e => setGroupPublic(e.target.checked)}/> Ommaviy guruh</label>
+        {groupPublic && <label>Username<input value={groupUsername} maxLength={24} pattern="[a-zA-Z0-9_]{5,24}" onChange={e => setGroupUsername(e.target.value.replace(/^@/, '').toLowerCase())} placeholder="Bo‘sh qolsa avtomatik yaratiladi"/></label>}
+        </>}
         <label>A’zolarni qidirish<input value={groupSearch} onChange={event => setGroupSearch(event.target.value)} placeholder="Ism yoki username"/></label>
-        <div className="community-selection" aria-label="Tanlangan guruh a’zolari">{groupMembers.map(user => <button type="button" key={user.id} onClick={() => setGroupMembers(current => current.filter(item => item.id !== user.id))}>{nameOf(user)} <X size={14}/></button>)}{!groupMembers.length && <span>Guruhga kamida bitta odam tanlang.</span>}</div>
-        {groupSearchResults.map(user => { const selected = groupMembers.some(item => item.id === user.id); return <button type="button" className={`community-user-result ${selected ? 'selected' : ''}`} key={user.id} onClick={() => setGroupMembers(current => selected ? current.filter(item => item.id !== user.id) : [...current, user])}><Avatar user={user} size="small"/><span>{nameOf(user)} <small>@{user.username}</small></span><span>{selected ? 'Tanlandi' : 'Qo‘shish'}</span></button>; })}
-        <button className="button-primary" type="submit" disabled={communityBusy || !groupName.trim() || !groupMembers.length}>{communityBusy ? 'Yaratilmoqda…' : 'Guruh yaratish'}</button>
+        <div className="community-selection" aria-label="Taklif qilinadigan foydalanuvchilar">{groupMembers.map(user => <button type="button" key={user.id} onClick={() => setGroupMembers(current => current.filter(item => item.id !== user.id))}>{nameOf(user)} <X size={14}/></button>)}{!groupMembers.length && <span>Kamida bitta odamni taklif qiling. Ular o‘zlari rozilik beradi.</span>}</div>
+        {groupSearchResults.map(user => { const selected = groupMembers.some(item => item.id === user.id); return <button type="button" className={`community-user-result ${selected ? 'selected' : ''}`} key={user.id} onClick={() => setGroupMembers(current => selected ? current.filter(item => item.id !== user.id) : [...current, user])}><Avatar user={user} size="small"/><span>{nameOf(user)} <small>@{user.username}</small></span><span>{selected ? 'Tanlandi' : 'Taklif qilish'}</span></button>; })}
+        <button className="button-primary" type="submit" disabled={communityBusy || (inviteSpaceId ? !groupMembers.length : !groupName.trim())}>{communityBusy ? 'Saqlanmoqda…' : inviteSpaceId ? 'Taklif yuborish' : 'Guruh yaratish'}</button>
       </form>
     </dialog>
     <dialog ref={channelDialog} className="profile-modal community-dialog" aria-label="Kanal yaratish" onCancel={() => setChannelOpen(false)} onClose={() => setChannelOpen(false)}>
@@ -665,9 +778,20 @@ export default function Messenger() {
       <form className="profile-fields" onSubmit={createChannel}>
         <label>Kanal nomi<input required minLength={2} maxLength={80} value={channelName} onChange={event => setChannelName(event.target.value)} placeholder="Masalan, Mahalla yangiliklari"/></label>
         <label>Tavsif<textarea maxLength={300} value={channelDescription} onChange={event => setChannelDescription(event.target.value)} placeholder="Kanal mavzusi"/></label>
-        <p className="profile-notice"><Megaphone size={16}/> Kanalni hamma topib kuzatishi mumkin. Postlarni faqat egasi yuboradi.</p>
+        <label className="activity-setting"><input type="checkbox" checked={channelPublic} onChange={e => setChannelPublic(e.target.checked)}/> Ommaviy kanal</label>
+        {channelPublic && <label>Username<input value={channelUsername} maxLength={24} pattern="[a-zA-Z0-9_]{5,24}" onChange={e => setChannelUsername(e.target.value.replace(/^@/, '').toLowerCase())} placeholder="Bo‘sh qolsa avtomatik yaratiladi"/></label>}
+        <p className="profile-notice"><Megaphone size={16}/> Postlarni faqat kanal egasi yuboradi.</p>
         <button className="button-primary" type="submit" disabled={communityBusy || !channelName.trim()}>{communityBusy ? 'Yaratilmoqda…' : 'Kanal yaratish'}</button>
       </form>
+    </dialog>
+    <dialog ref={spaceDialog} className="profile-modal community-dialog" aria-label="Guruh yoki kanal sozlamalari" onCancel={() => setSpaceSettings(null)} onClose={() => setSpaceSettings(null)}>
+      <div className="modal-top"><h2>Ko‘rinish sozlamalari</h2><button className="icon-btn" aria-label="Sozlamalarni yopish" onClick={() => setSpaceSettings(null)}><X/></button></div>
+      {spaceSettings && <form className="profile-fields" onSubmit={saveSpaceSettings}>
+        <label className="activity-setting"><input type="checkbox" checked={spaceSettings.isPublic} onChange={e => setSpaceSettings({ ...spaceSettings, isPublic: e.target.checked })}/> Ommaviy ko‘rinish</label>
+        {spaceSettings.isPublic && <label>Username<input required minLength={5} maxLength={24} pattern="[a-zA-Z0-9_]{5,24}" value={spaceSettings.username} onChange={e => setSpaceSettings({ ...spaceSettings, username: e.target.value.replace(/^@/, '').toLowerCase() })}/></label>}
+        <p className="profile-notice">{spaceSettings.isPublic ? 'Username orqali topish va ixtiyoriy qo‘shilish mumkin.' : 'Faqat a’zolar ko‘radi. Qo‘shilish uchun taklif kerak.'}</p>
+        <button className="button-primary" type="submit" disabled={communityBusy}>Saqlash</button>
+      </form>}
     </dialog>
   </main>;
 }

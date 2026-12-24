@@ -4,7 +4,6 @@ import {
   Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { randomBytes } from 'node:crypto';
 import { AuthGuard, AuthService, AuthorizedRequest } from './auth';
 import { PrismaService } from './prisma';
 
@@ -78,7 +77,7 @@ export class AdminService {
         { email: { contains: q, mode: 'insensitive' } },
       ] } : {},
       select: {
-        id: true, email: true, username: true, firstName: true, lastName: true, createdAt: true, deletedAt: true,
+        id: true, email: true, username: true, firstName: true, lastName: true, createdAt: true, deletedAt: true, lastSeen: true, showActivity: true,
         _count: { select: { memberships: true, messages: true } },
       },
       orderBy: [{ deletedAt: 'asc' }, { createdAt: 'desc' }], skip: (page - 1) * 40, take: 40,
@@ -109,7 +108,7 @@ export class AdminService {
         return updated;
       });
     } catch (error: any) {
-      if (error?.code === 'P2002') throw new ConflictException('Bu username band. Avval egasining username’ini o‘zgartiring.');
+      if (error?.code === 'P2002') throw new ConflictException('Bu username avval ishlatilgan. Boshqasini tanlang.');
       throw error;
     }
   }
@@ -119,31 +118,21 @@ export class AdminService {
     if (typeof rawUsername !== 'string') throw new BadRequestException('Username noto‘g‘ri.');
     const username = rawUsername.trim().replace(/^@/, '').toLowerCase();
     if (!/^[a-z0-9_]{1,24}$/.test(username)) throw new BadRequestException('Username 1–24 ta lotin harfi, raqam yoki pastki chiziqdan iborat bo‘lsin.');
-    const holder = await this.prisma.user.findUnique({ where: { username }, select: { id: true, deletedAt: true } });
-    if (holder?.id === actorId) return { username };
-    let reassignedUsername: string | null = null;
+    const current = await this.prisma.user.findUnique({ where: { id: actorId }, select: { username: true } });
+    if (current?.username === username) return { username, reassignedUsername: null };
+    if (await this.prisma.usernameClaim.findUnique({ where: { name: username }, select: { name: true } })) {
+      throw new ConflictException('Bu username avval ishlatilgan. Boshqasini tanlang.');
+    }
     try {
       await this.prisma.$transaction(async tx => {
-        if (holder) {
-          let candidate = '';
-          for (let attempt = 0; attempt < 5; attempt++) {
-            candidate = `member_${randomBytes(8).toString('hex')}`;
-            if (!(await tx.user.findUnique({ where: { username: candidate }, select: { id: true } }))) break;
-            candidate = '';
-          }
-          if (!candidate) throw new ConflictException('Yangi username ajratilmadi. Qayta urinib ko‘ring.');
-          await tx.user.update({ where: { id: holder.id }, data: { username: candidate } });
-          reassignedUsername = candidate;
-          await tx.adminAuditLog.create({ data: { actorUserId: actorId, action: 'username_reassigned_for_owner', targetUserId: holder.id } });
-        }
         await tx.user.update({ where: { id: actorId }, data: { username } });
         await tx.adminAuditLog.create({ data: { actorUserId: actorId, action: 'owner_username_claim', targetUserId: actorId } });
       });
     } catch (error: any) {
-      if (error?.code === 'P2002') throw new ConflictException('Username parallel o‘zgardi. Qayta urinib ko‘ring.');
+      if (error?.code === 'P2002') throw new ConflictException('Bu username avval ishlatilgan. Boshqasini tanlang.');
       throw error;
     }
-    return { username, reassignedUsername };
+    return { username, reassignedUsername: null };
   }
 
   async deleteUser(actorId: string, rawId: string) {
