@@ -125,3 +125,9 @@
 1. Verify Docker Compose and CI on GitHub, including database restart persistence.
 2. Add forwarding, saved messages and pinned messages with permission tests.
 3. Verify Android APK and physical device, configure push credentials and HTTPS API; move media to private object storage before production. Then groups and channels.
+# Web interfeysi yangilanishi
+
+- Umumiy yashil ranglar, shaffof yuzalar, yorug‘ va qorong‘i mavzu, chat va kirish sahifalari uslubi yangilandi.
+- Admin panelga ommaviy maxfiylik sahifasi uchun qo‘shimcha matn muharriri qo‘shildi. Asosiy maxfiylik ma’lumoti saqlanadi. Yangi jadval uchun alohida migratsiya yaratildi.
+- API va web production build, web TypeScript va uchta tuzilma testi muvaffaqiyatli o‘tdi. Web build Windows’dagi bog‘langan `node_modules` sabab webpack orqali bajarildi.
+- Chromium’da 320, 390, 768 va 1440 px kengliklarda ikki mavzuda kirish, qidiruv, filtr, profil va javob berish oqimlari sinov ma’lumotlari bilan tekshirildi. Maxfiylik muharririda ko‘rish, saqlash va ommaviy sahifada chiqish ham sinov API bilan tekshirildi. Haqiqiy baza migratsiyasi va Render deploy’i bajarilmadi.

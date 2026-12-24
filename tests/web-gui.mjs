@@ -10,7 +10,7 @@ try {for(const width of [320,390,768,1440])for(const theme of ['light','dark']){
  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  let user={id:'me',username:'sinov',firstName:'Sinov',lastName:'Foydalanuvchi',bio:'',email:'test@example.test'};
  const peer={...user,id:'peer',username:'aziza',firstName:'Aziza',lastName:'Abdullayeva — juda uzun ism'};
- let groupCreated=false,channelCreated=false;
+ let groupCreated=false,channelCreated=false,privacyContent='';
  const msg={id:'m1',clientId:'c1',conversationId:'chat1',senderId:'peer',content:'Assalomu alaykum! Bugungi uchrashuv soat nechada boshlanadi?',createdAt:new Date().toISOString(),reactions:[],receipts:[],deletedAt:null,editedAt:null};
  await page.route('**/api/**',async r=>{
  const path=new URL(r.request().url()).pathname;let json=[];let status=200;
@@ -22,6 +22,8 @@ try {for(const width of [320,390,768,1440])for(const theme of ['light','dark']){
  if(path.includes('/messages'))json={messages:[msg],nextCursor:null};
  if(path==='/api/users/search')json=[peer];
  if(path==='/api/users/me'){user={...user,...r.request().postDataJSON()};json=user;}
+ if(path==='/api/admin/privacy-notice'&&r.request().method()==='PATCH')privacyContent=r.request().postDataJSON().content.trim();
+ if(path==='/api/admin/privacy-notice'||path==='/api/privacy-notice')json={content:privacyContent,updatedAt:null};
  if(path.endsWith('/start'))json={attemptId:'fixture',resendAfter:1};
  if(path.endsWith('/verify')){status=401;json={message:'Kod noto‘g‘ri.'};}
  await r.fulfill({status,json});
@@ -42,6 +44,11 @@ try {for(const width of [320,390,768,1440])for(const theme of ['light','dark']){
  if(width===390&&theme==='light'){
   await page.getByLabel('Chatlar ro‘yxatiga qaytish').click();await page.getByLabel('Menyu').click();await page.getByRole('button',{name:'Guruh yaratish',exact:true}).click();await page.getByLabel('Guruh nomi').fill('Sinov guruhi');await page.getByLabel('A’zolarni qidirish').fill('aziza');await page.locator('.community-user-result').waitFor();await page.locator('.community-user-result').click();await page.getByRole('button',{name:'Guruh yaratish',exact:true}).click();await page.locator('.chat-contact strong').filter({hasText:'Sinov guruhi'}).waitFor();
   await page.getByLabel('Chatlar ro‘yxatiga qaytish').click();await page.getByLabel('Menyu').click();await page.getByRole('button',{name:'Kanal yaratish',exact:true}).click();await page.getByLabel('Kanal nomi').fill('Mahalla xabarlari');await page.getByPlaceholder('Kanal mavzusi').fill('Yangiliklar');await page.getByRole('button',{name:'Kanal yaratish',exact:true}).click();await page.getByText('Mahalla xabarlari',{exact:true}).first().waitFor();await page.getByRole('button',{name:'Kanalga post yuborish',exact:true}).waitFor();
+  await page.goto(base+'/admin');await page.getByRole('button',{name:'Maxfiylik matni'}).click();
+  await page.getByLabel('Foydalanuvchilarga ko‘rinadigan izoh').fill('Sinov izohi');
+  await page.getByRole('button',{name:'Ko‘rib chiqish'}).click();await page.getByText('Sinov izohi',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Saqlash',exact:true}).click();await page.getByRole('status').filter({hasText:'Maxfiylik matni saqlandi'}).waitFor();
+  await page.goto(base+'/privacy');await page.getByText('Sinov izohi',{exact:true}).waitFor();
  }
  if(process.env.GUI_SCREENSHOTS==='1')await page.screenshot({path:`web-evidence/chat-${width}-${theme}.png`});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
  await context.close();console.log(`PASS ${width} ${theme}: OTP error, filter, search, profile save/Escape, reply, offline send, no overflow/errors`);

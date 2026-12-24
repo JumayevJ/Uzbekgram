@@ -1,0 +1,141 @@
+/* Shared surfaces and type */
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --page: #edf3ef;
+  --sidebar: #f9fcfa;
+  --header: rgba(249,252,250,.86);
+  --surface: #eaf1ec;
+  --hover: #e1ece4;
+  --divider: #d3dfd7;
+  --text: #17291f;
+  --muted: #52665a;
+  --msg-in: #ffffff;
+  --msg-out: #d7eddf;
+  --field: #f0f5f1;
+  --accent: #236843;
+  --solid: #236843;
+  --on-solid: #fff;
+  --shadow: 0 16px 48px rgba(24,55,36,.10), 0 2px 8px rgba(24,55,36,.05);
+  --glass: rgba(250,253,251,.82);
+}
+:root[data-theme=dark] {
+  --page: #111a16;
+  --sidebar: #1b2721;
+  --header: rgba(27,39,33,.88);
+  --surface: #24352b;
+  --hover: #304438;
+  --divider: #394d40;
+  --text: #f0f6f1;
+  --muted: #b2c3b8;
+  --msg-in: #26382e;
+  --msg-out: #31543e;
+  --field: #223229;
+  --accent: #9cdbaf;
+  --solid: #9cdbaf;
+  --on-solid: #11271a;
+  --glass: rgba(27,39,33,.84);
+  --shadow: 0 16px 48px rgba(0,0,0,.22), 0 2px 8px rgba(0,0,0,.12);
+}
+body { letter-spacing: -.012em; }
+button, input, textarea { letter-spacing: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: .85; }
+.messenger {
+  background: radial-gradient(ellipse at 10% 0%, #b7d9c5 0, transparent 42%),
+    radial-gradient(ellipse at 95% 100%, #c7e0d3 0, transparent 43%), var(--page);
+}
+:root[data-theme=dark] .messenger { background: radial-gradient(ellipse at 10% 0%, #294b36 0, transparent 45%), var(--page); }
+.sidebar { background: var(--glass); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.sidebar-header { gap: 10px; }
+.side-logo > span:last-child, .auth-brand strong span { color: var(--accent); }
+.side-logo { letter-spacing: -.055em; font-size: 21px; }
+.side-logo img { box-shadow: 0 3px 9px #193c2420; }
+.inbox-heading h1, .empty-chat h2, .email-auth-card h1, .privacy-card h1 { letter-spacing: -.045em; }
+.inbox-heading { padding-top: 22px; padding-bottom: 22px; }
+.icon-btn { border-radius: 14px; }
+.icon-btn:hover, .dropdown-menu button:hover { background: var(--hover); }
+.search-wrap { border-radius: 15px; background: var(--field); padding-inline: 14px; }
+.inbox-filters, .workspace-tabs { border-radius: 15px; }
+.inbox-filters button[aria-pressed=true], .workspace-tabs button[aria-pressed=true] { box-shadow: 0 2px 6px #14281c14; }
+.conversation-item { border-radius: 17px; padding-block: 15px; }
+.conversation-item.selected { border-color: color-mix(in srgb, var(--accent) 20%, var(--divider)); }
+.conversation-info strong, .chat-contact strong { font-weight: 680; }
+.conversation-top strong, .conversation-preview span { flex: 1; min-width: 0; }
+.conversation-top time { font-variant-numeric: tabular-nums; }
+.workspace-tabs button, .inbox-filters button { min-height: 44px; }
+.sidebar-user { background: var(--glass); backdrop-filter: blur(20px); }
+.dropdown-menu, .admin-tabs, .email-auth-frame, .privacy-card, .profile-public-card {
+  background: var(--glass); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+}
+.chat-header, .message-composer, .composer-context {
+  background: var(--header); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+}
+.messages-area, .empty-chat {
+  background: radial-gradient(ellipse at 85% 0%, color-mix(in srgb,var(--msg-out) 52%,transparent), transparent 55%), var(--page);
+}
+.empty-chat {
+  background-image: radial-gradient(ellipse at 50% 40%, color-mix(in srgb,var(--msg-out) 65%,transparent), transparent 42%),
+    radial-gradient(circle, color-mix(in srgb,var(--accent) 13%,transparent) 1px, transparent 1px);
+  background-size: auto, 22px 22px;
+}
+.messages-content { gap: 10px; }
+.message-bubble { border-radius: 20px; box-shadow: 0 2px 7px #193c2410; }
+.bubble-in { border-bottom-left-radius: 6px; }
+.bubble-out { border-bottom-right-radius: 6px; }
+.message-text { line-height: 1.55; }
+.message-composer textarea { border-radius: 19px; background: var(--field); }
+.send-button, .new-chat, .email-auth-primary, .button-primary, .admin-primary {
+  background: var(--solid); color: var(--on-solid);
+}
+.send-button { box-shadow: 0 4px 12px color-mix(in srgb,var(--accent) 24%,transparent); }
+.empty-illustration { transform: none; border-radius: 30px; box-shadow: var(--shadow); }
+.empty-illustration { border: 1px solid color-mix(in srgb,var(--accent) 18%,var(--divider)); }
+.empty-chat p { max-width: 370px; }
+.email-auth { background: radial-gradient(ellipse at 8% 0%, color-mix(in srgb,var(--msg-out) 85%,transparent), transparent 50%), var(--page); }
+.email-auth-frame { border-radius: 30px; box-shadow: var(--shadow); }
+.email-auth-brand { background: linear-gradient(155deg,#193d29,#2b6040 65%,#39724c); }
+.email-auth-card { padding: clamp(28px,4vw,52px); }
+.email-auth-form input { border-radius: 16px; }
+.auth-privacy-note { color: var(--muted)!important; }
+.auth-privacy-note a { color: var(--accent); }
+.admin-shell, .privacy-page, .profile-page {
+  background: radial-gradient(ellipse at 0% 0%, color-mix(in srgb,var(--msg-out) 65%,transparent), transparent 48%), var(--page);
+}
+.admin-content { border-radius: 22px; }
+.privacy-editor { padding: clamp(4px,2vw,20px); }
+.privacy-editor-preview, .privacy-editor textarea { background: var(--field); }
+.privacy-editor-actions { gap: 12px; }
+@media (hover: hover) {
+  .send-button:not(:disabled):hover, .email-auth-primary:not(:disabled):hover,
+  .button-primary:not(:disabled):hover, .admin-primary:not(:disabled):hover {
+    filter: brightness(.94);
+  }
+}
+@media (min-width: 761px) {
+  .messenger { padding: 14px; }
+  .sidebar { border: 1px solid var(--divider); border-right: 0; border-radius: 24px 0 0 24px; overflow: visible; }
+  .conversation-panel { border: 1px solid var(--divider); border-radius: 0 24px 24px 0; overflow: hidden; box-shadow: var(--shadow); }
+  .chat-header { padding-inline: clamp(20px,3vw,40px); }
+  .message-composer { padding-inline: clamp(20px,3vw,40px); }
+}
+@media (min-width: 1200px) {
+  .messenger { padding: 20px; }
+  .sidebar { flex-basis: 350px; }
+  .messages-content { padding-inline: 36px; }
+}
+@media (max-width: 760px) {
+  .messenger { padding: 0; }
+  .sidebar { border: 0; }
+  .chat-header { padding: 8px 12px; }
+  .message-composer { padding-inline: 12px; }
+  .email-auth-frame { border-radius: 22px; }
+  .email-auth-card { padding: 28px 22px; }
+  .privacy-editor-actions button { flex: 1 1 auto; }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .sidebar, .chat-header, .message-composer, .composer-context, .dropdown-menu,
+  .admin-tabs, .email-auth-frame, .privacy-card, .profile-public-card, .sidebar-user {
+    background: var(--sidebar);
+  }
+}

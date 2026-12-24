@@ -4,13 +4,14 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChevronLeft, ChevronRight, Eye, FileText, MessageCircleMore, Pencil, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import WinterControl from './WinterControl';
+import PrivacyEditor from './PrivacyEditor';
 import { api } from '../lib/api';
 
 type AdminUser = { id: string; email: string; username: string; firstName: string; lastName: string; createdAt: string; deletedAt: string | null; _count: { memberships: number; messages: number } };
 type AdminConversation = { id: string; type: 'DIRECT' | 'GROUP' | 'CHANNEL'; name: string | null; updatedAt: string; members: { user: { id: string; username: string; firstName: string; lastName: string; deletedAt: string | null } }[]; messages: { createdAt: string }[]; _count: { messages: number } };
 type AdminMessage = { id: string; content: string; createdAt: string; deletedAt: string | null; sender: { id: string; username: string; firstName: string; lastName: string; avatarUrl: string | null }; attachment: { mime: string; size: number } | null; replyTo: { id: string; content: string; deletedAt: string | null } | null };
 type AuditEvent = { id: string; action: string; targetUserId: string | null; conversationId: string | null; createdAt: string };
-type Tab = 'users' | 'conversations' | 'audit';
+type Tab = 'users' | 'conversations' | 'audit' | 'privacy';
 const displayName = (value: { firstName: string; lastName: string; username: string }) => `${value.firstName} ${value.lastName}`.trim() || `@${value.username}`;
 const dateTime = (value: string) => new Intl.DateTimeFormat('uz-UZ', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
@@ -118,8 +119,10 @@ export default function AdminPanel() {
       <button className={tab === 'users' ? 'active' : ''} onClick={() => setTab('users')}><Users size={17}/> Foydalanuvchilar</button>
       <button className={tab === 'conversations' ? 'active' : ''} onClick={() => setTab('conversations')}><MessageCircleMore size={17}/> Suhbatlar</button>
       <button className={tab === 'audit' ? 'active' : ''} onClick={() => setTab('audit')}><FileText size={17}/> Audit jurnali</button>
+      <button className={tab === 'privacy' ? 'active' : ''} onClick={() => setTab('privacy')}><ShieldCheck size={17}/> Maxfiylik matni</button>
     </nav>
     <section className="admin-content">
+      {tab === 'privacy' && <PrivacyEditor onNotice={setNotice}/>}
       {tab === 'users' && <>
         <div className="admin-section-heading"><div><h2>Foydalanuvchilar</h2><p>Ism, username yoki email bo‘yicha qidiring.</p></div><div className="admin-search"><Search size={17}/><input aria-label="Foydalanuvchilarni qidirish" value={userQuery} onChange={event => { setUserQuery(event.target.value); setUserPage(1); }} placeholder="Qidirish" /></div></div>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Profil</th><th>Email</th><th>Faollik</th><th>Yozishmalar</th><th>Amallar</th></tr></thead><tbody>{users.map(user => <tr key={user.id} className={user.deletedAt ? 'admin-deleted-row' : ''}>

@@ -191,3 +191,9 @@ model AdminAuditLog {
   @@index([targetUserId])
   @@index([conversationId])
 }
+
+model PrivacyNotice {
+  id        String   @id
+  content   String
+  updatedAt DateTime @updatedAt
+}

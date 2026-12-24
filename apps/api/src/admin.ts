@@ -49,6 +49,22 @@ export class AdminService {
     return { owner: true, email: OWNER_EMAIL };
   }
 
+  async privacyNotice() {
+    const notice = await this.prisma.privacyNotice.findUnique({ where: { id: 'public' }, select: { content: true, updatedAt: true } });
+    return notice ?? { content: '', updatedAt: null };
+  }
+
+  async savePrivacyNotice(actorId: string, body: unknown) {
+    this.limit(actorId);
+    const content = typeof body === 'object' && body !== null && 'content' in body ? body.content : undefined;
+    if (typeof content !== 'string' || content.trim().length > 4000) throw new BadRequestException('Matn 4000 belgidan oshmasin.');
+    return this.prisma.$transaction(async tx => {
+      const notice = await tx.privacyNotice.upsert({ where: { id: 'public' }, create: { id: 'public', content: content.trim() }, update: { content: content.trim() }, select: { content: true, updatedAt: true } });
+      await tx.adminAuditLog.create({ data: { actorUserId: actorId, action: 'privacy_notice_updated' } });
+      return notice;
+    });
+  }
+
   async users(actorId: string, rawQuery: unknown, rawPage: unknown) {
     this.limit(actorId);
     const q = typeof rawQuery === 'string' ? rawQuery.trim().slice(0, 80) : '';
@@ -227,6 +243,10 @@ export class AdminController {
   }
 
   @Get('session') open(@Req() req: AuthorizedRequest) { return this.admin.open(req.authUser.id); }
+  @Get('privacy-notice') privacyNotice() { return this.admin.privacyNotice(); }
+  @Patch('privacy-notice') savePrivacyNotice(@Req() req: AuthorizedRequest, @Body() body: unknown) {
+    this.verifyOrigin(req); return this.admin.savePrivacyNotice(req.authUser.id, body);
+  }
   @Get('users') users(@Req() req: AuthorizedRequest, @Query('q') q?: string, @Query('page') page?: string) { return this.admin.users(req.authUser.id, q, page); }
   @Patch('users/:id') updateUser(@Req() req: AuthorizedRequest, @Param('id') id: string, @Body() body: unknown) {
     this.verifyOrigin(req); return this.admin.updateUser(req.authUser.id, id, body);
@@ -242,4 +262,10 @@ export class AdminController {
     return this.admin.messages(req.authUser.id, id, before);
   }
   @Get('audit') audit(@Req() req: AuthorizedRequest) { return this.admin.audit(req.authUser.id); }
+}
+
+@Controller('api/privacy-notice')
+export class PrivacyNoticeController {
+  constructor(private readonly admin: AdminService) {}
+  @Get() get() { return this.admin.privacyNotice(); }
 }
