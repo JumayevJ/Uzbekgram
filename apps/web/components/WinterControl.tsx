@@ -34,8 +34,10 @@ function SnowBank() {
       if (!point || !bank.current) return;
       const bounds = bank.current.getBoundingClientRect();
       if (point.y < bounds.bottom - Math.max(bounds.height, 32) || point.y > bounds.bottom || bounds.width === 0) {
+        document.documentElement.classList.remove('snow-brushing');
         previousX = null; return;
       }
+      document.documentElement.classList.add('snow-brushing');
       const x = point.x - bounds.left;
       const start = previousX ?? x;
       const now = performance.now();
@@ -55,7 +57,7 @@ function SnowBank() {
       point = { x: event.clientX, y: event.clientY };
       if (!frame) frame = requestAnimationFrame(brush);
     };
-    const leave = () => { point = null; previousX = null; };
+    const leave = () => { point = null; previousX = null; document.documentElement.classList.remove('snow-brushing'); };
     window.addEventListener('pointermove', move, { passive: true });
     document.addEventListener('pointerleave', leave);
     window.addEventListener('blur', leave);
@@ -64,6 +66,7 @@ function SnowBank() {
       document.removeEventListener('pointerleave', leave);
       window.removeEventListener('blur', leave);
       cancelAnimationFrame(frame); clearTimeout(refill);
+      leave();
     };
   }, []);
   return <svg ref={bank} className="snow-bank" viewBox="0 0 1200 48" preserveAspectRatio="none">

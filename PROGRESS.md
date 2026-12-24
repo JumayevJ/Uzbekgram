@@ -158,3 +158,5 @@
 
 - Pastdagi qor ustidan sichqoncha o‘tganda iz tozalanadi va yangi qor bilan asta to‘ladi. Effekt tugmalarni to‘smaydi, qor o‘chirilganda tinglovchilar va taymerlar tozalanadi.
 - Web production build/TypeScript va lokal Chromium’da tozalash, qayta to‘lish, forma bilan ishlash va qor o‘chirilishi tekshirildi.
+
+- Qorni tozalash hududida belkurak kursori qo‘shildi; hududdan chiqilganda va effekt o‘chganda odatiy kursor qaytadi. Web build va Chromium kursor tekshiruvi o‘tdi.
